@@ -31,6 +31,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - uses: spin-stack/go-tools@116dfa6befab594f25ad4553e375061e3fa80f27 # v20261128.01
       # A wake is a hint: one lost is caught by ship-it's hourly cron, so it never fails the run.
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         if: always()
@@ -48,4 +49,4 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.wake.outputs.token }}
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
-        run: go tool task ship-it:wake
+        run: task ship-it:wake

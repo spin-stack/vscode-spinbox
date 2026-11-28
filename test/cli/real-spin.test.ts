@@ -14,7 +14,7 @@ const SPIN = resolve(import.meta.dirname, "../../build/spin", target ?? "unsuppo
 
 beforeEach(() => {
   if (!existsSync(SPIN)) {
-    throw new Error(`no spin CLI at ${SPIN}: run go tool task package:spin first`)
+    throw new Error(`no spin CLI at ${SPIN}: run task package:spin first`)
   }
   // No profile and no installation: a home of its own, and none of the caller's SPIN_*.
   const home = mkdtempSync(join(tmpdir(), "spin-home-"))

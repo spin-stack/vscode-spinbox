@@ -50,16 +50,17 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-      - run: go tool task publish:check
-      - run: go tool task install
-      - run: go tool task package:all
-      - run: go tool task publish:github
+      - uses: spin-stack/go-tools@116dfa6befab594f25ad4553e375061e3fa80f27 # v20261128.01
+      - run: task publish:check
+      - run: task install
+      - run: task package:all
+      - run: task publish:github
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
       # The tool and the pin spin's release workflow pushes its own package with.
       - uses: oras-project/setup-oras@005458ad77f1c8facd38a094e4af2e69e5607ff4 # v2.0.2
-      - run: go tool task publish:ghcr
+      - run: task publish:ghcr
         env:
           GH_TOKEN: ${{ github.token }}
       # The Marketplace publishes these very bytes, the ones SHA256SUMS lists, not a second package.
@@ -90,9 +91,10 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-      - run: go tool task publish:check
-      - run: go tool task install
+      - uses: spin-stack/go-tools@116dfa6befab594f25ad4553e375061e3fa80f27 # v20261128.01
+      - run: task publish:check
+      - run: task install
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: spinbox-vsix
-      - run: go tool task publish:marketplace
+      - run: task publish:marketplace

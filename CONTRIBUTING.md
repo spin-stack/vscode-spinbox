@@ -5,14 +5,15 @@ The extension talks to Spinbox through the `spin` CLI alone, by a JSON contract 
 
 ## Developing
 
-Needs Go (the tools are pinned in `go.mod`), Node 22 and pnpm.
+Needs Go, Node 22, pnpm and go-tools' Task, installed once with
+`go install github.com/spin-stack/go-tools/cmd/task@latest`.
 
 ```sh
-go tool task install            # dependencies, through Socket Firewall
-go tool task test               # unit tests (Vitest), against the fake spin in test/fake-spin/
-go tool task test:cli           # the reader against the pinned release's real CLI (package:spin)
-go tool task test:integration   # test:cli, then the extension in a real VS Code; needs a display
-go tool task ci                 # what CI runs
+task install            # dependencies, through Socket Firewall
+task test               # unit tests (Vitest), against the fake spin in test/fake-spin/
+task test:cli           # the reader against the pinned release's real CLI (package:spin)
+task test:integration   # test:cli, then the extension in a real VS Code; needs a display
+task ci                 # what CI runs
 ```
 
 F5 in VS Code runs the extension in an Extension Development Host (`.vscode/launch.json`).
@@ -50,8 +51,8 @@ ship-it's auto-merge on, ship-it merges it instead once every check passed, and
 `.github/workflows/wake.yml` (`task ship-it:wake`) wakes ship-it each time CI or Package finishes on
 `spin/next`. Both runs need the app's key as the secret `RELEASE_APP_KEY`.
 
-To bump by hand, `go tool task spin:bump RELEASE=<release>`, `go tool task contract:spin` and
-`go tool task package:all`.
+To bump by hand, `task spin:bump RELEASE=<release>`, `task contract:spin` and
+`task package:all`.
 
 ## Releasing
 

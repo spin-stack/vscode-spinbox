@@ -54,6 +54,7 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
+      - uses: spin-stack/go-tools@116dfa6befab594f25ad4553e375061e3fa80f27 # v20261128.01
 
       # Only a release newer than the pin: a run dispatched twice, or by hand with an old one,
       # proposes nothing. A name that is not a release fails here.
@@ -61,7 +62,7 @@ jobs:
         id: newer
         env:
           GIVEN: ${{ inputs.release }}
-        run: go tool task spin:newer
+        run: task spin:newer
 
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         if: steps.newer.outputs.release != ''
@@ -78,21 +79,21 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.read.outputs.token }}
           RELEASE: ${{ steps.newer.outputs.release }}
-        run: go tool task spin:bump
+        run: task spin:bump
 
       - name: Error codes
         if: steps.newer.outputs.release != ''
         env:
           GH_TOKEN: ${{ steps.read.outputs.token }}
-        run: go tool task contract:spin
+        run: task contract:spin
 
       - name: Check
         if: steps.newer.outputs.release != ''
-        run: go tool task ci
+        run: task ci
 
       - name: Package every platform
         if: steps.newer.outputs.release != ''
-        run: go tool task package:all
+        run: task package:all
 
       # Made after the checks, which take longer than nothing: the token lives an hour.
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
@@ -112,4 +113,4 @@ jobs:
           GH_TOKEN: ${{ steps.write.outputs.token }}
           APP_SLUG: ${{ steps.write.outputs.app-slug }}
           RELEASE: ${{ steps.newer.outputs.release }}
-        run: go tool task spin:propose
+        run: task spin:propose

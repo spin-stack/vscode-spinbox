@@ -228,7 +228,7 @@ tasks:
       # git already reaches spin.
       - '[ -z "${GH_TOKEN:-}" ] || gh auth setup-git'
       # -by: spin's entry names this task in bump:, so the common bump refuses it and this runs.
-      - versions bump -by 'go tool task spin:bump' spin "{{.RELEASE}}"
+      - versions bump -by 'task spin:bump' spin "{{.RELEASE}}"
 
   contract:spin:
     desc: Hold src/cli/contract.ts's error codes and actions to errorActions in spin's cmd/cli/cmd/errcode.go at the release versions.yaml pins (hack/errcodes), read from spin's repository over git - with GH_TOKEN as git's credentials when it is set, since spin is private. The Bump spin workflow runs it after the bump, so a release that adds or drops a code is a red bump, not an envelope read as internal.

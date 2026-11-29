@@ -23,8 +23,10 @@ with what to do. Its server comes from your installation, never a download.
 
 1. Install it with `spin vscode install`. The Visual Studio Marketplace does not carry an extension
    that uses a proposed API.
-2. VS Code lets a third-party extension use a proposed API only when `argv.json` names it. Run
-   **Preferences: Configure Runtime Arguments**, add this line inside the object it opens, and
+2. VS Code lets a third-party extension use a proposed API only when `argv.json` names it. When
+   Spinbox finds Spinbox Remote installed and held back, it offers **Add to argv.json**, which adds
+   this line and keeps the rest of the file; then restart VS Code. To do it by hand, run
+   **Preferences: Configure Runtime Arguments**, add the line inside the object it opens, and
    restart VS Code:
 
    ```jsonc
@@ -55,14 +57,14 @@ and Spinbox says once what is missing.
   reload or from the recent list, has Spinbox start it and attach your VS Code's server first; a
   refusal is shown with what fixes it, and the window leaves the remote instead of Remote-SSH
   failing on its own.
-- **Errors you can act on**: an outdated CLI, a missing SSH key or no room for a workspace each say
-  what fixes it, with a button for it where there is one.
+- **Errors you can act on**: a CLI the installation refuses, no CLI to run, a missing SSH key or no
+  room for a workspace each say what fixes it, with a button for it where there is one.
 
 ## Settings
 
 | Setting | Default | What |
 |---|---|---|
-| `spinbox.cliPath` | empty | The `spin` CLI to run. Empty runs the one the extension carries. |
+| `spinbox.cliPath` | empty | The `spin` CLI that Spinbox and Spinbox Remote run. Empty runs the one the extension carries. |
 | `spinbox.telemetry` | `true` | Join each operation to the trace of the `spin` command it runs. Off, the CLI still traces its own commands unless its profile sets `telemetry: false`. |
 
 ## Contributing

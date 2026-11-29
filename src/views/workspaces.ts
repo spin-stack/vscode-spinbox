@@ -1,4 +1,5 @@
 import * as vscode from "vscode"
+import { SpinNotFoundError } from "../cli/binary"
 import { CliError, type SpinCli } from "../cli/client"
 import type { ErrorCode, Workspace } from "../cli/contract"
 import { showCliError, TEXT } from "../errors"
@@ -91,7 +92,8 @@ export class WorkspacesTree implements vscode.TreeDataProvider<string> {
       } else {
         const code = codeOf(err)
         this.failure = err
-        this.setMessage(TEXT[code])
+        // No spin to run is no code of the CLI's: its message says why, as its notification does.
+        this.setMessage(err instanceof SpinNotFoundError ? err.message : TEXT[code])
         if (!this.retrying && this.shownFailure !== code) {
           this.shownFailure = code
           void showCliError(err, () => this.retry())

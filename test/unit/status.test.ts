@@ -217,7 +217,9 @@ describe("Resume and Reconnect", () => {
     await status().resume()
     expect(invocations().map((a) => a[0])).toEqual(["code", "update", "code"])
     expect(vs.showErrorMessage).toHaveBeenCalledWith(
-      expect.stringContaining("The update did not take."),
+      expect.stringContaining(
+        "Spinbox installed v20261105.01, and the installation still refuses the CLI.",
+      ),
       BUTTON.details,
     )
     expect(vs.executeCommand).not.toHaveBeenCalledWith("workbench.action.reloadWindow")

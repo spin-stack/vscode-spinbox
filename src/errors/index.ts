@@ -2,8 +2,9 @@ import { existsSync } from "node:fs"
 import { homedir, hostname } from "node:os"
 import { join } from "node:path"
 import * as vscode from "vscode"
+import { SpinNotFoundError } from "../cli/binary"
 import { CliError, type SpinCli } from "../cli/client"
-import type { ErrorCode, ErrorEnvelope } from "../cli/contract"
+import { type ErrorCode, type ErrorEnvelope, isErrorEnvelope } from "../cli/contract"
 import { traceIdOf } from "../telemetry"
 
 // What showCliError needs from the rest of the extension: the CLI it updates and asks its version,
@@ -21,6 +22,7 @@ let deps: ErrorDeps | undefined
 
 export function configureErrors(d: ErrorDeps | undefined): void {
   deps = d
+  installedFor = undefined
 }
 
 // A retry is the command that failed, run again. workspace_stopped's runs it with start set, which
@@ -41,6 +43,7 @@ export const BUTTON = {
   dashboard: "Open in Dashboard",
   addKey: "Add Key",
   retry: "Retry",
+  settings: "Open Settings",
 } as const
 
 // Shows error as a notification with the action its code pairs with, and does that action when
@@ -48,6 +51,58 @@ export const BUTTON = {
 // error that is not a CliError is shown as internal.
 export async function showCliError(error: unknown, retry?: Retry): Promise<void> {
   await show(error, retry, false)
+}
+
+// The installation release showEnvelope last installed for a cli_outdated. Spinbox Remote runs the
+// command again itself, outside show(), so a cli_outdated that survives the install comes back as
+// a call of its own: the same release refusing the CLI again is the install not taking, said as
+// show() says it, rather than another install and another run without end.
+let installedFor: string | undefined
+
+// SpinboxApi.showCliError (src/api.ts): a failure the spin run by Spinbox Remote reported, as its
+// error envelope, shown as Spinbox shows its own. The command is Spinbox Remote's, so the retry
+// show() would run only records that it is worth running again, which is the answer. Never
+// rejects.
+export async function showEnvelope(envelope: unknown): Promise<boolean> {
+  const error = reported(envelope)
+  const release = error.code === "cli_outdated" ? error.envelope.error.release : undefined
+  const updated = release !== undefined && release === installedFor
+  installedFor = undefined
+  let again = false
+  try {
+    await show(
+      error,
+      async () => {
+        again = true
+      },
+      updated,
+    )
+  } catch (err) {
+    deps?.output.appendLine(`Showing [${error.code}] failed: ${envelopeOf(err).error.message}`)
+  }
+  if (again && release !== undefined) {
+    installedFor = release
+  }
+  return again
+}
+
+// What Spinbox Remote handed showEnvelope, as a CliError: its envelope, or internal for anything
+// that is not one of the contract's, keeping its message where it has one, as client.ts does.
+function reported(envelope: unknown): CliError {
+  if (isErrorEnvelope(envelope)) {
+    return new CliError(envelope)
+  }
+  const message = (envelope as { error?: { message?: unknown } } | null | undefined)?.error?.message
+  return new CliError({
+    error: {
+      code: "internal",
+      action: "details",
+      message:
+        typeof message === "string"
+          ? message
+          : "Spinbox Remote reported a failure that is no error of the spin CLI.",
+    },
+  })
 }
 
 function envelopeOf(error: unknown): ErrorEnvelope {
@@ -64,6 +119,10 @@ function traceIdOfError(error: unknown): string | undefined {
 }
 
 async function show(error: unknown, retry: Retry | undefined, updated: boolean): Promise<void> {
+  if (error instanceof SpinNotFoundError) {
+    deps?.output.appendLine(error.message)
+    return noSpin(error.message)
+  }
   const e = envelopeOf(error).error
   const traceId = traceIdOfError(error)
   deps?.output.appendLine(
@@ -72,7 +131,11 @@ async function show(error: unknown, retry: Retry | undefined, updated: boolean):
   const again = (opts?: RetryOptions) => runRetry(retry, opts, updated)
   switch (e.code) {
     case "cli_outdated":
-      return updated ? details(`${TEXT.cli_outdated} The update did not take.`) : update(retry)
+      return updated
+        ? details(
+            `${outdated(e.release)} Spinbox installed ${e.release ?? "it"}, and the installation still refuses the CLI.`,
+          )
+        : update(retry, e.release)
     case "not_signed_in":
       // spinbox.signIn answers whether the person signed in; only then is the command run again.
       if (
@@ -122,7 +185,8 @@ async function show(error: unknown, retry: Retry | undefined, updated: boolean):
 
 // What each code tells the person: what happened and what to do.
 export const TEXT = {
-  cli_outdated: "The spin CLI is too old for this installation.",
+  // Without the release the CLI names: the installation refuses a CLI ahead of it as one behind.
+  cli_outdated: "This spin CLI is not the release your installation runs.",
   not_signed_in: "You are signed out of Spinbox. Sign in to continue.",
   workspace_stopped: "This workspace is stopped. Start it to open it.",
   workspace_failed: "This workspace failed. Open it in the dashboard to see why.",
@@ -218,12 +282,26 @@ async function offerUrl(text: string, button: string, url: string | undefined): 
   }
 }
 
-// cli_outdated: the extension updates the CLI itself and runs the command again; only a failed
-// update is shown, with its detail.
-async function update(retry: Retry | undefined): Promise<void> {
+// cli_outdated's words. The installation serves only a CLI of its own release (spin's
+// compat.ServesClient), so it refuses a CLI ahead of it, from a newer VSIX, as it refuses one
+// behind. spin never steps a CLI back by itself (spin#800): Spinbox's spin update does, to the
+// release the envelope names, and the person reads which one.
+function outdated(release: string | undefined): string {
+  return release === undefined
+    ? TEXT.cli_outdated
+    : `This spin CLI is not the release your installation runs (${release}).`
+}
+
+// cli_outdated: the extension installs the installation's release itself and runs the command
+// again; only a failed install is shown, with its detail.
+async function update(retry: Retry | undefined, release: string | undefined): Promise<void> {
+  const which = release ?? "it"
   try {
     await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Notification, title: "Updating the spin CLI…" },
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: `${outdated(release)} Spinbox installs ${which} and tries again.`,
+      },
       async () => {
         if (deps === undefined) {
           throw new Error("the extension has no spin CLI to update")
@@ -234,7 +312,7 @@ async function update(retry: Retry | undefined): Promise<void> {
   } catch (err) {
     const reason = envelopeOf(err).error.message
     deps?.output.appendLine(`spin update failed: ${reason}`)
-    return details(`${TEXT.cli_outdated} Updating it failed: ${reason}`)
+    return details(`${outdated(release)} Installing ${which} failed: ${reason}`)
   }
   await runRetry(retry, undefined, true)
 }
@@ -251,6 +329,15 @@ async function runRetry(
     await retry(opts)
   } catch (err) {
     await show(err, retry, updated)
+  }
+}
+
+// No spin to run (SpinNotFoundError): the carried CLI is missing, or spinbox.cliPath names nothing
+// runnable. Its message says which; the way out is that setting, which the button opens. Nothing
+// runs again: the next command reads the setting.
+async function noSpin(message: string): Promise<void> {
+  if ((await vscode.window.showErrorMessage(message, BUTTON.settings)) === BUTTON.settings) {
+    await vscode.commands.executeCommand("workbench.action.openSettings", "spinbox.cliPath")
   }
 }
 

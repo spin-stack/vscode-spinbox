@@ -1,5 +1,6 @@
 import * as vscode from "vscode"
 import { SPIN_RESOLVER } from "../status/authority"
+import { argvPath, enableProposedApi } from "./argv"
 import { ensureRemoteExtension } from "./extension"
 
 // Spinbox Remote resolves vscode-remote://spin+<workspace> through the spin CLI, and shows what
@@ -15,7 +16,10 @@ export const ENABLE_PROPOSED_API = `"enable-proposed-api": ["${SPIN_RESOLVER}"]`
 // Where Spinbox keeps the last reason it told the person, so each is told once.
 export const TOLD_KEY = "spinbox.resolverHint"
 
-const OPEN_ARGV = "Open argv.json"
+export const OPEN_ARGV = "Open argv.json"
+
+// The button that enables the resolver: Spinbox edits argv.json itself (argv.ts).
+export const ADD_TO_ARGV = "Add to argv.json"
 
 // What installs Spinbox Remote: the Marketplace, which VS Code reads, cannot carry it.
 export const INSTALL = "spin vscode install"
@@ -61,14 +65,42 @@ function tellOnce(state: vscode.Memento, because: Fallback): void {
     return
   }
   void state.update(TOLD_KEY, because)
-  const enable = `add ${ENABLE_PROPOSED_API} to argv.json and restart VS Code`
-  const message =
-    because === "disabled"
-      ? `Spinbox opens workspaces over Remote-SSH: VS Code does not let ${SPIN_RESOLVER} use the proposed API it opens them with. To open them through Spinbox's own connection, which says why one does not open, ${enable}.`
-      : `Spinbox opens workspaces over Remote-SSH. To open them through Spinbox's own connection, which says why one does not open, install Spinbox Remote (${SPIN_RESOLVER}) by running \`${INSTALL}\` in a terminal, ${enable}.`
+  if (because === "disabled") {
+    const message = `Spinbox opens workspaces over Remote-SSH: VS Code does not let ${SPIN_RESOLVER} use the proposed API it opens them with. To open them through Spinbox's own connection, which says why one does not open, let Spinbox add it to argv.json, and restart VS Code.`
+    void Promise.resolve(vscode.window.showInformationMessage(message, ADD_TO_ARGV)).then((pick) =>
+      pick === ADD_TO_ARGV ? addToArgv() : undefined,
+    )
+    return
+  }
+  const message = `Spinbox opens workspaces over Remote-SSH. To open them through Spinbox's own connection, which says why one does not open, install Spinbox Remote (${SPIN_RESOLVER}) by running \`${INSTALL}\` in a terminal, add ${ENABLE_PROPOSED_API} to argv.json and restart VS Code.`
   void Promise.resolve(vscode.window.showInformationMessage(message, OPEN_ARGV)).then((pick) =>
-    pick === OPEN_ARGV
-      ? vscode.commands.executeCommand("workbench.action.configureRuntimeArguments")
-      : undefined,
+    pick === OPEN_ARGV ? openArgv() : undefined,
   )
+}
+
+// addToArgv enables the resolver in the argv.json VS Code reads at its start; where Spinbox cannot
+// edit it, the person is shown why and given the file to edit.
+async function addToArgv(): Promise<void> {
+  let file: string
+  try {
+    file = await argvPath(vscode.env.appRoot)
+    await enableProposedApi(file, SPIN_RESOLVER)
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err)
+    const pick = await vscode.window.showErrorMessage(
+      `Spinbox could not add ${SPIN_RESOLVER} to argv.json: ${why}. Add ${ENABLE_PROPOSED_API} to it and restart VS Code.`,
+      OPEN_ARGV,
+    )
+    if (pick === OPEN_ARGV) {
+      await openArgv()
+    }
+    return
+  }
+  void vscode.window.showInformationMessage(
+    `Spinbox added ${SPIN_RESOLVER} to enable-proposed-api in ${file}. Restart VS Code to open workspaces through Spinbox's own connection.`,
+  )
+}
+
+async function openArgv(): Promise<void> {
+  await vscode.commands.executeCommand("workbench.action.configureRuntimeArguments")
 }

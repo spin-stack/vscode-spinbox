@@ -177,7 +177,7 @@ describe("SpinboxAuthProvider sessions", () => {
     scenario({
       version: {
         stdout: [
-          { cli: "v1", profile: "default", endpoint: "https://app.spinbox.test", signed_in: false },
+          { cli: "v1", profile: "default", endpoint: "https://app.spinbox.test", signedIn: false },
         ],
       },
     })

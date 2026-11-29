@@ -28,7 +28,7 @@ export class SpinboxAuthProvider implements vscode.AuthenticationProvider, vscod
   // installation unreachable) rejects, for the caller to show.
   async getSessions(): Promise<vscode.AuthenticationSession[]> {
     const v = await this.cli.version()
-    this.known = v.signed_in ? [session(v, v.user)] : []
+    this.known = v.signedIn ? [session(v, v.user)] : []
     return this.known
   }
 
@@ -91,8 +91,8 @@ export class SpinboxAuthProvider implements vscode.AuthenticationProvider, vscod
           token.onCancellationRequested(() => abort.abort())
           return this.cli.login(
             (start) => {
-              progress.report({ message: `enter ${start.user_code} on the page that opened` })
-              void vscode.env.openExternal(vscode.Uri.parse(start.verification_url))
+              progress.report({ message: `enter ${start.userCode} on the page that opened` })
+              void vscode.env.openExternal(vscode.Uri.parse(start.verificationUrl))
             },
             { signal: abort.signal },
           )

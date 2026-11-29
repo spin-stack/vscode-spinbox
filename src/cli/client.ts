@@ -62,13 +62,13 @@ export interface CodeOptions extends RunOptions {
   // Hears each step of a server the installation prepares for this VS Code, as it begins.
   onPreparing?: (preparing: CodePreparing["preparing"]) => void
   // Hears that this computer's key waits for the person's passkey, on the page spin opened.
-  onConfirmingKey?: (confirming: CodeConfirmingKey["confirming_key"]) => void
+  onConfirmingKey?: (confirming: CodeConfirmingKey["confirmingKey"]) => void
 }
 
 // CliError is a command's failure as the CLI reported it: the envelope it wrote on stdout.
 export class CliError extends Error {
   readonly envelope: ErrorEnvelope
-  // The process's exit status: 1 for an envelope the CLI wrote, otherwise what it exited with, and
+  // The process's exit status, which names the failure's kind for an envelope the CLI wrote, and
   // -1 when it was killed for taking too long.
   readonly exitCode: number
   // The traceparent the command ran with, which names the trace its failure is found by.
@@ -166,7 +166,7 @@ export class ProcessSpinCli implements SpinCli {
     }
     const r = await this.exec(args, opts, this.timeouts.login, (start, extend) => {
       if (isLoginStart(start)) {
-        extend(start.expires_in * 1000 + LOGIN_GRACE_MS)
+        extend(start.expiresIn * 1000 + LOGIN_GRACE_MS)
         onStart(start)
       }
     })
@@ -216,7 +216,7 @@ export class ProcessSpinCli implements SpinCli {
       } else if (isCodeConfirmingKey(p)) {
         // As long as spin waits for the person's passkey: its own wait ends sooner.
         extend(CONFIRMING_KEY_GRACE_MS)
-        opts.onConfirmingKey?.(p.confirming_key)
+        opts.onConfirmingKey?.(p.confirmingKey)
       }
     })
     const [only, ...rest] = r.docs.filter((v) => !isCodePreparing(v) && !isCodeConfirmingKey(v))
@@ -415,13 +415,13 @@ function isObject(v: unknown): v is Record<string, unknown> {
 function isLoginStart(v: unknown): v is LoginStart {
   return (
     isObject(v) &&
-    typeof v.verification_url === "string" &&
-    typeof v.user_code === "string" &&
-    typeof v.expires_in === "number"
+    typeof v.verificationUrl === "string" &&
+    typeof v.userCode === "string" &&
+    typeof v.expiresIn === "number"
   )
 }
 
 // What a person is told while spin waits for their passkey to add this computer's key.
-export function confirmingKeyMessage(c: CodeConfirmingKey["confirming_key"]): string {
+export function confirmingKeyMessage(c: CodeConfirmingKey["confirmingKey"]): string {
   return `Confirm with your passkey, in the browser page spin opened, that ${c.name} connects to your workspaces`
 }

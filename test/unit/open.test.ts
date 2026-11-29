@@ -122,7 +122,7 @@ describe("openWorkspace", () => {
   // prepares its server, and the notification says each step.
   it("says each step of a server being prepared, then opens the folder", async () => {
     const step = (s: string) => ({
-      preparing: { vscode_version: "1.120.0", vscode_commit: COMMIT, step: s },
+      preparing: { vscodeVersion: "1.120.0", vscodeCommit: COMMIT, step: s },
     })
     const { deps, seen } = setup({
       FAKE_SPIN_SCENARIO: scenario({
@@ -131,9 +131,9 @@ describe("openWorkspace", () => {
             step("downloading"),
             step("building"),
             {
-              workspace_id: "ws-1",
+              workspaceId: "ws-1",
               host: "spin.my-ws",
-              folder_uri: "vscode-remote://ssh-remote+spin.my-ws/root",
+              folderUri: "vscode-remote://ssh-remote+spin.my-ws/root",
               server: "carried",
             },
           ],
@@ -159,11 +159,11 @@ describe("openWorkspace", () => {
         code: {
           stdout: [
             {
-              workspace_id: "ws-1",
+              workspaceId: "ws-1",
               host: "spin.my-ws",
-              folder_uri: "vscode-remote://ssh-remote+spin.my-ws/root",
+              folderUri: "vscode-remote://ssh-remote+spin.my-ws/root",
               server: "missing",
-              not_given: why,
+              notGiven: why,
             },
           ],
         },
@@ -206,11 +206,11 @@ describe("openWorkspace", () => {
           code: {
             stdout: [
               {
-                workspace_id: "ws-1",
+                workspaceId: "ws-1",
                 host: "spin.my-ws",
-                folder_uri: "vscode-remote://ssh-remote+spin.my-ws/root",
+                folderUri: "vscode-remote://ssh-remote+spin.my-ws/root",
                 server: "missing",
-                not_given: "no server",
+                notGiven: "no server",
               },
             ],
           },
@@ -230,9 +230,9 @@ describe("openWorkspace", () => {
           code: {
             stdout: [
               {
-                workspace_id: "ws-1",
+                workspaceId: "ws-1",
                 host: "devbox",
-                folder_uri: "vscode-remote://ssh-remote+devbox/root",
+                folderUri: "vscode-remote://ssh-remote+devbox/root",
                 server: "carried",
               },
             ],
@@ -285,7 +285,7 @@ describe("openWorkspace", () => {
   })
 
   it("shows nothing and opens nothing when the progress is cancelled", async () => {
-    const file = scenario({ code: { stdout: [{ folder_uri: "x" }], delayMs: 10_000 } })
+    const file = scenario({ code: { stdout: [{ folderUri: "x" }], delayMs: 10_000 } })
     const { deps, seen } = setup({ FAKE_SPIN_SCENARIO: file }, { cancel: true })
     const started = Date.now()
     await openWorkspace(deps, { workspace: "ws-1" })

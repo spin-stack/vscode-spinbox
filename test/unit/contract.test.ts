@@ -6,14 +6,17 @@ import { ACTION_OF, ERROR_CODES, isErrorEnvelope } from "../../src/cli/contract"
 import { runFake } from "./fake-spin"
 
 describe("error envelopes", () => {
-  it.each(ERROR_CODES)("%s fails with exit 1, one envelope, and the table's action", (code) => {
-    const r = runFake(["workspace", "list", "-o", "json"], { FAKE_SPIN_ERROR: code })
-    expect(r.exit).toBe(1)
-    expect(r.docs).toHaveLength(1)
-    const [env] = r.docs
-    expect(isErrorEnvelope(env)).toBe(true)
-    expect(env).toMatchObject({ error: { code, action: ACTION_OF[code] } })
-  })
+  it.each(ERROR_CODES)(
+    "%s fails with a failure's status, one envelope, and the table's action",
+    (code) => {
+      const r = runFake(["workspace", "list", "-o", "json"], { FAKE_SPIN_ERROR: code })
+      expect(r.exit).toBeGreaterThan(0)
+      expect(r.docs).toHaveLength(1)
+      const [env] = r.docs
+      expect(isErrorEnvelope(env)).toBe(true)
+      expect(env).toMatchObject({ error: { code, action: ACTION_OF[code] } })
+    },
+  )
 
   it("rejects what is not an envelope of the contract", () => {
     for (const v of [
@@ -33,10 +36,10 @@ describe("error envelopes", () => {
 describe("fake spin", () => {
   it("answers each command with the contract's shape", () => {
     expect(runFake(["version", "-o", "json"]).docs).toEqual([
-      expect.objectContaining({ cli: expect.any(String), signed_in: true }),
+      expect.objectContaining({ cli: expect.any(String), signedIn: true }),
     ])
     expect(runFake(["login", "--no-browser", "-o", "json"]).docs).toEqual([
-      expect.objectContaining({ user_code: "ABCD-EFGH", expires_in: 600 }),
+      expect.objectContaining({ userCode: "ABCD-EFGH", expiresIn: 600 }),
       expect.objectContaining({ profile: "default", user: expect.any(Object) }),
     ])
     expect(runFake(["workspace", "list", "-o", "json"]).docs).toEqual([
@@ -51,7 +54,7 @@ describe("fake spin", () => {
   it("writes documents the way the real CLI does", () => {
     expect(runFake(["version", "-o", "json"]).stdout).toMatch(/^\{\n {2}"cli": /)
     expect(runFake(["login", "--no-browser", "-o", "json"]).stdout.split("\n")).toEqual([
-      expect.stringMatching(/^\{"verification_url":.*\}$/),
+      expect.stringMatching(/^\{"verificationUrl":.*\}$/),
       expect.stringMatching(/^\{"profile":.*\}$/),
       "",
     ])
@@ -68,7 +71,7 @@ describe("fake spin", () => {
     )
     const env = { FAKE_SPIN_SCENARIO: scenario }
     const r = runFake(["code", "my-ws", "-o", "json"], env)
-    expect(r.exit).toBe(1)
+    expect(r.exit).toBe(77)
     expect(r.docs).toEqual([
       {
         error: {

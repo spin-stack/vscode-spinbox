@@ -50,28 +50,31 @@ describe("the pinned spin CLI", () => {
     await expect(cli().version()).resolves.toMatchObject({
       cli: expect.stringMatching(/^v\d{8}\.\d{2}$/),
       profile: "default",
-      signed_in: false,
+      signedIn: false,
     })
   })
 
   it.each([
-    ["workspace list", (c: ProcessSpinCli) => c.listWorkspaces(), "not_signed_in", "login"],
+    ["workspace list", (c: ProcessSpinCli) => c.listWorkspaces(), "not_signed_in", "login", 77],
     [
       "code",
       (c: ProcessSpinCli) => c.code("my-ws", undefined, "a".repeat(40)),
       "not_signed_in",
       "login",
+      77,
     ],
     [
       "login, its endpoint unreachable",
       (c: ProcessSpinCli) => c.login(() => {}, { endpoint: "http://127.0.0.1:1" }),
       "unreachable",
       "retry",
+      69,
     ],
-  ])("fails %s with its envelope", async (_, run, code, action) => {
+  ])("fails %s with its envelope and its kind's status", async (_, run, code, action, status) => {
     const err = await rejection(run(cli()))
-    expect(err.exitCode).toBe(1)
-    expect(err.envelope).toEqual({
+    expect(err.exitCode).toBe(status)
+    // What else spin says (next, detail) is not the extension's to read.
+    expect(err.envelope).toMatchObject({
       error: { code, action, message: expect.any(String) },
     })
   })

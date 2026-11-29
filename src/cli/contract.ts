@@ -1,10 +1,12 @@
-// The contract between this extension and the spin CLI, spin-stack/spin#833: every command is run
-// with `-o json`, a success is one JSON object on stdout with exit 0 (`spin login --no-browser`
-// writes two lines), and a failure is one ErrorEnvelope on stdout with exit 1. These types are the
-// whole of what the extension reads; a field the CLI adds is ignored until a type here names it.
+// The contract between this extension and the spin CLI, spin-stack/spin#833 and #1605: every
+// command is run with `-o json`, every key is camelCase, a success is one JSON object on stdout with
+// exit 0 (`spin login --no-browser` and `spin code` write JSON lines), and a failure is one
+// ErrorEnvelope on stdout with a non-zero exit that names its kind (`spin help exit-codes`). These
+// types are the whole of what the extension reads; a field the CLI adds is ignored until a type
+// here names it.
 
-// Each code, and the one action the CLI pairs with it. The CLI's list is errorActions in its
-// cmd/cli/cmd/errcode.go, which `task contract:spin` (hack/errcodes) holds ACTION_OF to at the
+// Each code, and the one action the CLI pairs with it. The CLI's list is failureKinds in its
+// cmd/cli/cmd/exitcodes.go, which `task contract:spin` (hack/errcodes) holds ACTION_OF to at the
 // release versions.yaml pins.
 export type ErrorCode =
   | "cli_outdated"
@@ -21,6 +23,17 @@ export type ErrorCode =
   // The workspace has no server for this VS Code, could not be given one, and has no room for
   // the one VS Code would download: opened, Remote-SSH would reconnect without end.
   | "no_vscode_server"
+  // The command line is not one spin takes: the extension's own mistake.
+  | "usage"
+  | "invalid"
+  | "not_found"
+  | "already_exists"
+  | "permission_denied"
+  // A command that asks to be confirmed, which none the extension runs does.
+  | "not_confirmed"
+  | "refused"
+  | "unavailable"
+  | "timed_out"
   | "internal"
 
 export type Action =
@@ -31,8 +44,10 @@ export type Action =
   | "add_key"
   | "retry"
   | "details"
+  | "help"
+  | "confirm"
 
-// The table in #833, as a type and as a value: a code missing from either fails typecheck.
+// The table, as a type and as a value: a code missing from either fails typecheck.
 export const ACTION_OF = {
   cli_outdated: "update",
   not_signed_in: "login",
@@ -43,6 +58,15 @@ export const ACTION_OF = {
   unreachable: "retry",
   no_extension_release: "details",
   no_vscode_server: "details",
+  usage: "help",
+  invalid: "details",
+  not_found: "details",
+  already_exists: "details",
+  permission_denied: "details",
+  not_confirmed: "confirm",
+  refused: "details",
+  unavailable: "retry",
+  timed_out: "retry",
   internal: "details",
 } as const satisfies Record<ErrorCode, Action>
 
@@ -55,7 +79,7 @@ export interface ErrorEnvelope {
     message: string
     // The release the installation runs, with cli_outdated.
     release?: string
-    workspace_id?: string
+    workspaceId?: string
     // A page that resolves it: the keys page, behind a passkey, for key_not_enrolled; the
     // workspace's dashboard page for workspace_failed.
     url?: string
@@ -74,17 +98,17 @@ export interface VersionResult {
   cli: string
   profile: string
   endpoint: string
-  signed_in: boolean
+  signedIn: boolean
   installation?: string
   user?: User
 }
 
 // `spin login --no-browser -o json`, first line: written before it waits.
 export interface LoginStart {
-  verification_url: string
-  user_code: string
+  verificationUrl: string
+  userCode: string
   // Seconds.
-  expires_in: number
+  expiresIn: number
 }
 
 // `spin login --no-browser -o json`, second line: the login completed.
@@ -102,28 +126,28 @@ export type ServerSource = "carried" | "downloaded" | "missing"
 // opened.
 export interface CodePreparing {
   preparing: {
-    vscode_version: string
-    vscode_commit: string
+    vscodeVersion: string
+    vscodeCommit: string
     step: string
   }
 }
 
 export interface CodeResult {
-  workspace_id: string
+  workspaceId: string
   host: string
   // vscode-remote://ssh-remote+<host><path>
-  folder_uri: string
+  folderUri: string
   server: ServerSource
   // Why the installation did not give the workspace this VS Code's server - its terms not
   // accepted, a publish that failed - where VS Code then downloads its own into the workspace.
-  not_given?: string
+  notGiven?: string
 }
 
 // The line spin code writes while this computer's key waits to be added to the person's account:
 // the page it opened, where their passkey confirms it. A first connection from a computer - VS
 // Code's, before anyone ran spin there - waits on this, not on an error.
 export interface CodeConfirmingKey {
-  confirming_key: {
+  confirmingKey: {
     url: string
     fingerprint: string
     name: string
@@ -131,10 +155,10 @@ export interface CodeConfirmingKey {
 }
 
 export function isCodeConfirmingKey(v: unknown): v is CodeConfirmingKey {
-  if (typeof v !== "object" || v === null || !("confirming_key" in v)) {
+  if (typeof v !== "object" || v === null || !("confirmingKey" in v)) {
     return false
   }
-  const c = (v as { confirming_key: unknown }).confirming_key
+  const c = (v as { confirmingKey: unknown }).confirmingKey
   return typeof c === "object" && c !== null && typeof (c as { url?: unknown }).url === "string"
 }
 

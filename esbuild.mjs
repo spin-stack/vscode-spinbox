@@ -14,6 +14,9 @@ const result = await build({
   format: "cjs",
   target: "node22",
   external: ["vscode"],
+  // A package's ES module first: jsonc-parser's main is a UMD build whose own require of
+  // ./impl/format esbuild cannot follow, so the bundle failed to load on it.
+  mainFields: ["module", "main"],
   sourcemap: true,
   minify: !tests,
   metafile: !tests,

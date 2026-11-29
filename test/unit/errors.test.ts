@@ -2,10 +2,19 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { hostname, tmpdir } from "node:os"
 import { join } from "node:path"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { SpinNotFoundError } from "../../src/cli/binary"
 import { CliError } from "../../src/cli/client"
 import type { ErrorCode, ErrorEnvelope } from "../../src/cli/contract"
 import { ACTION_OF, ERROR_CODES } from "../../src/cli/contract"
-import { BUTTON, configureErrors, keyToAdd, type Retry, showCliError, TEXT } from "../../src/errors"
+import {
+  BUTTON,
+  configureErrors,
+  keyToAdd,
+  type Retry,
+  showCliError,
+  showEnvelope,
+  TEXT,
+} from "../../src/errors"
 
 const vs = vi.hoisted(() => ({
   showErrorMessage: vi.fn(),
@@ -98,6 +107,9 @@ interface Case {
   setup?: () => void
   // What choosing the button must have done.
   did: (retry: Retry) => void
+  // What showEnvelope answers once the button is chosen: whether the command is worth running
+  // again.
+  again: boolean
 }
 
 const URL = "https://app.spinbox.test/w/ws-1"
@@ -107,9 +119,10 @@ const CASES: Case[] = [
     // The update itself is the action; its failure is what the person sees.
     code: "cli_outdated",
     setup: () => cli.run.mockRejectedValue(new Error("no route")),
-    text: `${TEXT.cli_outdated} Updating it failed: no route`,
+    text: `${TEXT.cli_outdated} Installing it failed: no route`,
     button: BUTTON.details,
     did: () => expect(output.show).toHaveBeenCalled(),
+    again: false,
   },
   {
     code: "not_signed_in",
@@ -120,12 +133,14 @@ const CASES: Case[] = [
       expect(vs.executeCommand).toHaveBeenCalledWith("spinbox.signIn")
       expect(retry).toHaveBeenCalledWith(undefined)
     },
+    again: true,
   },
   {
     code: "workspace_stopped",
     text: TEXT.workspace_stopped,
     button: BUTTON.start,
     did: (retry) => expect(retry).toHaveBeenCalledWith({ start: true }),
+    again: true,
   },
   {
     code: "workspace_failed",
@@ -133,6 +148,7 @@ const CASES: Case[] = [
     text: `${TEXT.workspace_failed} The disk could not be attached.`,
     button: BUTTON.dashboard,
     did: () => expect(String(vs.openExternal.mock.calls[0]?.[0])).toBe(URL),
+    again: false,
   },
   {
     // spin ssh-key add runs in a terminal with the key spin connects with, and has the passkey
@@ -155,24 +171,28 @@ const CASES: Case[] = [
       })
       expect(retry).toHaveBeenCalledWith(undefined)
     },
+    again: true,
   },
   {
     code: "no_capacity",
     text: TEXT.no_capacity,
     button: BUTTON.retry,
     did: (retry) => expect(retry).toHaveBeenCalledWith(undefined),
+    again: true,
   },
   {
     code: "unreachable",
     text: TEXT.unreachable,
     button: BUTTON.retry,
     did: (retry) => expect(retry).toHaveBeenCalledWith(undefined),
+    again: true,
   },
   {
     code: "no_extension_release",
     text: `${TEXT.no_extension_release} no_extension_release msg`,
     button: BUTTON.details,
     did: () => expect(output.show).toHaveBeenCalled(),
+    again: false,
   },
   {
     // What resolves it is the CLI's message, shown whole.
@@ -180,12 +200,14 @@ const CASES: Case[] = [
     text: `${TEXT.no_vscode_server} no_vscode_server msg`,
     button: BUTTON.details,
     did: () => expect(output.show).toHaveBeenCalled(),
+    again: false,
   },
   {
     code: "internal",
     text: `${TEXT.internal} internal msg`,
     button: BUTTON.details,
     did: () => expect(output.show).toHaveBeenCalled(),
+    again: false,
   },
 ]
 
@@ -269,7 +291,7 @@ describe("showCliError", () => {
     await showCliError(cliError("cli_outdated"), retry)
     expect(retry).not.toHaveBeenCalled()
     expect(shown()).toEqual({
-      text: `${TEXT.cli_outdated} Updating it failed: no route`,
+      text: `${TEXT.cli_outdated} Installing it failed: no route`,
       buttons: [BUTTON.details],
     })
     expect(output.show).toHaveBeenCalled()
@@ -281,7 +303,80 @@ describe("showCliError", () => {
     await showCliError(cliError("cli_outdated"), retry)
     expect(cli.run).toHaveBeenCalledOnce()
     expect(retry).toHaveBeenCalledOnce()
-    expect(shown().buttons).toEqual([BUTTON.details])
+    expect(shown()).toEqual({
+      text: `${TEXT.cli_outdated} Spinbox installed it, and the installation still refuses the CLI.`,
+      buttons: [BUTTON.details],
+    })
+  })
+
+  // The installation serves only a CLI of its own release, and refuses one ahead of it as it
+  // refuses one behind: what the person reads names the release spin update installs, never
+  // "too old".
+  it("cli_outdated: names the installation's release, the one it installs, when the CLI said it", async () => {
+    const outdated = cliError("cli_outdated", { release: "v20261120.01" })
+    const retry = vi.fn<Retry>().mockRejectedValueOnce(outdated)
+    cli.run.mockResolvedValue({})
+    await showCliError(outdated, retry)
+    const said = "This spin CLI is not the release your installation runs (v20261120.01)."
+    expect(vs.withProgress.mock.calls[0]?.[0]).toMatchObject({
+      title: `${said} Spinbox installs v20261120.01 and tries again.`,
+    })
+    expect(shown().text).toBe(
+      `${said} Spinbox installed v20261120.01, and the installation still refuses the CLI.`,
+    )
+  })
+
+  it("cli_outdated: without the release, says what is true of a CLI behind or ahead", async () => {
+    cli.run.mockRejectedValue(new Error("no route"))
+    await showCliError(cliError("cli_outdated"), vi.fn<Retry>())
+    expect(TEXT.cli_outdated).toBe("This spin CLI is not the release your installation runs.")
+    expect(vs.withProgress.mock.calls[0]?.[0]).toMatchObject({
+      title: `${TEXT.cli_outdated} Spinbox installs it and tries again.`,
+    })
+    expect(shown().text).toBe(`${TEXT.cli_outdated} Installing it failed: no route`)
+  })
+
+  it("cli_outdated: a failed install names the release it was installing", async () => {
+    cli.run.mockRejectedValue(new Error("no route"))
+    await showCliError(cliError("cli_outdated", { release: "v20261120.01" }), vi.fn<Retry>())
+    expect(shown().text).toBe(
+      "This spin CLI is not the release your installation runs (v20261120.01). Installing v20261120.01 failed: no route",
+    )
+  })
+
+  // No spin to run: the carried CLI is missing, or spinbox.cliPath names nothing runnable.
+  it("no spin to run: says why, and Open Settings opens spinbox.cliPath", async () => {
+    const message = "Cannot run spin at /nowhere/spin: spawn /nowhere/spin ENOENT"
+    click(BUTTON.settings)
+    await showCliError(new SpinNotFoundError(message, "/nowhere/spin"), vi.fn<Retry>())
+    expect(shown()).toEqual({ text: message, buttons: [BUTTON.settings] })
+    expect(vs.executeCommand).toHaveBeenCalledWith(
+      "workbench.action.openSettings",
+      "spinbox.cliPath",
+    )
+  })
+
+  it("no spin to run: dismissed, opens nothing and runs nothing again", async () => {
+    const retry = vi.fn<Retry>()
+    click(undefined)
+    await showCliError(new SpinNotFoundError("Spinbox carries no spin CLI", null), retry)
+    expect(vs.executeCommand).not.toHaveBeenCalled()
+    expect(retry).not.toHaveBeenCalled()
+  })
+
+  it("key_not_enrolled: a spin that cannot be found to add the key says so, with Open Settings", async () => {
+    configureErrors({
+      cli,
+      output,
+      binary: () => Promise.reject(new SpinNotFoundError("Spinbox carries no spin CLI", null)),
+      extensionVersion: "0.0.1",
+    })
+    vs.showErrorMessage.mockResolvedValueOnce(BUTTON.addKey).mockResolvedValueOnce(undefined)
+    await showCliError(cliError("key_not_enrolled"), vi.fn<Retry>())
+    expect(vs.showErrorMessage).toHaveBeenLastCalledWith(
+      "Spinbox carries no spin CLI",
+      BUTTON.settings,
+    )
   })
 
   it("not_signed_in: a sign-in that did not complete runs nothing again", async () => {
@@ -334,5 +429,92 @@ describe("showCliError", () => {
   it("logs every error to the Spinbox channel", async () => {
     await showCliError(cliError("unreachable"))
     expect(output.appendLine).toHaveBeenCalledWith("[unreachable] unreachable msg")
+  })
+})
+
+// SpinboxApi.showCliError: Spinbox Remote hands over the envelope its own spin run wrote, and runs
+// the command again itself when the answer is true.
+describe("showEnvelope", () => {
+  const envelope = (
+    code: ErrorCode,
+    extra: Partial<ErrorEnvelope["error"]> = {},
+  ): ErrorEnvelope => ({
+    error: { code, action: ACTION_OF[code], message: `${code} msg`, ...extra },
+  })
+
+  it.each(CASES)("$code: shows what Spinbox shows, and answers whether to run again", async (c) => {
+    c.setup?.()
+    click(c.button)
+    expect(await showEnvelope(envelope(c.code, c.extra))).toBe(c.again)
+    expect(shown().text).toBe(c.text)
+    expect(shown().buttons).toContain(c.button)
+  })
+
+  it.each(CASES)("$code: dismissed, answers false", async (c) => {
+    c.setup?.()
+    click(undefined)
+    expect(await showEnvelope(envelope(c.code, c.extra))).toBe(false)
+  })
+
+  it("cli_outdated: installs the installation's release and answers true, showing nothing", async () => {
+    cli.run.mockResolvedValue({})
+    expect(await showEnvelope(envelope("cli_outdated", { release: "v20261120.01" }))).toBe(true)
+    expect(cli.run).toHaveBeenCalledWith(["update"])
+    expect(vs.showErrorMessage).not.toHaveBeenCalled()
+  })
+
+  // Spinbox Remote runs the command again itself: the same release refusing the CLI after the
+  // install is the install not taking, which must stop rather than install and run without end.
+  it("cli_outdated: the same release refused again after the install says it did not take, and answers false", async () => {
+    cli.run.mockResolvedValue({})
+    const outdated = envelope("cli_outdated", { release: "v20261120.01" })
+    expect(await showEnvelope(outdated)).toBe(true)
+    click(undefined)
+    expect(await showEnvelope(outdated)).toBe(false)
+    expect(cli.run).toHaveBeenCalledOnce()
+    expect(shown()).toEqual({
+      text: "This spin CLI is not the release your installation runs (v20261120.01). Spinbox installed v20261120.01, and the installation still refuses the CLI.",
+      buttons: [BUTTON.details],
+    })
+
+    // Said once: the next refusal installs again.
+    expect(await showEnvelope(outdated)).toBe(true)
+    expect(cli.run).toHaveBeenCalledTimes(2)
+  })
+
+  it("cli_outdated: an installation that moved to another release since is installed again", async () => {
+    cli.run.mockResolvedValue({})
+    expect(await showEnvelope(envelope("cli_outdated", { release: "v20261120.01" }))).toBe(true)
+    expect(await showEnvelope(envelope("cli_outdated", { release: "v20261121.01" }))).toBe(true)
+    expect(cli.run).toHaveBeenCalledTimes(2)
+  })
+
+  it("an envelope of a code the contract does not have is internal, with its message", async () => {
+    click(BUTTON.retry)
+    const answer = await showEnvelope({
+      error: { code: "refused", action: "retry", message: "The installation said no." },
+    })
+    expect(answer).toBe(false)
+    expect(shown()).toEqual({
+      text: `${TEXT.internal} The installation said no.`,
+      buttons: [BUTTON.details, BUTTON.copy],
+    })
+  })
+
+  it.each([
+    ["nothing", undefined],
+    ["a string", "spin failed"],
+    ["an error without a message", { error: { code: "internal" } }],
+  ])("%s is internal, and answers false", async (_name, value) => {
+    click(undefined)
+    expect(await showEnvelope(value)).toBe(false)
+    const { text, buttons } = shown()
+    expect(text.startsWith(TEXT.internal)).toBe(true)
+    expect(buttons).toEqual([BUTTON.details, BUTTON.copy])
+  })
+
+  it("never rejects: a notification that fails answers false", async () => {
+    vs.showErrorMessage.mockRejectedValue(new Error("the window closed"))
+    await expect(showEnvelope(envelope("no_capacity"))).resolves.toBe(false)
   })
 })

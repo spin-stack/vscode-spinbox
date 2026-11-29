@@ -1,4 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { parse } from "jsonc-parser"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 // The vscode API the modules reach: the installed extensions, each with what its activation does,
 // as a map the test controls.
@@ -21,6 +25,7 @@ const vscode = vi.hoisted(() => {
     commands: {
       executeCommand: vi.fn<(command: string, ...args: unknown[]) => Promise<unknown>>(),
     },
+    env: { appRoot: "" },
   }
 })
 vi.mock("vscode", () => vscode)
@@ -28,8 +33,10 @@ vi.mock("vscode", () => vscode)
 import type { Memento } from "vscode"
 import { MICROSOFT_REMOTE_SSH } from "../../src/remote/extension"
 import {
+  ADD_TO_ARGV,
   ENABLE_PROPOSED_API,
   INSTALL,
+  OPEN_ARGV,
   openThrough,
   route,
   TOLD_KEY,
@@ -63,6 +70,23 @@ function memento(): Memento & { values: Map<string, unknown> } {
     },
   } as Memento & { values: Map<string, unknown> }
 }
+
+// A VS Code whose product.json names .vscode as its data folder, run by a person whose home holds
+// argv.json with text in it; the path of that argv.json.
+function argvJson(text: string): string {
+  const appRoot = mkdtempSync(join(tmpdir(), "spinbox-approot-"))
+  writeFileSync(join(appRoot, "product.json"), JSON.stringify({ dataFolderName: ".vscode" }))
+  vscode.env.appRoot = appRoot
+  const home = mkdtempSync(join(tmpdir(), "spinbox-home-"))
+  vi.stubEnv("HOME", home)
+  vi.stubEnv("VSCODE_PORTABLE", "")
+  mkdirSync(join(home, ".vscode"))
+  const file = join(home, ".vscode", "argv.json")
+  writeFileSync(file, text)
+  return file
+}
+
+afterEach(() => vi.unstubAllEnvs())
 
 beforeEach(() => {
   vscode.installed.clear()
@@ -99,16 +123,57 @@ describe("openThrough", () => {
     expect(state.values.size).toBe(0)
   })
 
-  it("opens over Remote-SSH and says, with the exact argv.json line, what the resolver needs", async () => {
+  it("opens over Remote-SSH and says what the resolver needs, offering to add it to argv.json", async () => {
     installResolver({ refused: true })
     installRemoteSSH()
     vscode.window.showInformationMessage.mockResolvedValue(undefined)
     expect(await openThrough(memento())).toBe(false)
     expect(vscode.window.showInformationMessage).toHaveBeenCalledOnce()
-    const [message] = vscode.window.showInformationMessage.mock.calls[0] ?? []
-    expect(ENABLE_PROPOSED_API).toBe('"enable-proposed-api": ["spin-stack.spinbox-remote"]')
-    expect(message).toContain(ENABLE_PROPOSED_API)
+    const [message, ...buttons] = vscode.window.showInformationMessage.mock.calls[0] ?? []
     expect(message).toContain("does not let")
+    expect(buttons).toEqual([ADD_TO_ARGV])
+  })
+
+  // One click: Spinbox adds the resolver to the argv.json VS Code reads at its start, keeping
+  // what is there, and says that VS Code needs that restart.
+  it("adds the resolver to argv.json when the person asks, and says to restart VS Code", async () => {
+    const file = argvJson('// mine\n{\n\t"enable-crash-reporter": true\n}\n')
+    installResolver({ refused: true })
+    installRemoteSSH()
+    vscode.window.showInformationMessage.mockResolvedValueOnce(ADD_TO_ARGV)
+    await openThrough(memento())
+    await vi.waitFor(() => expect(vscode.window.showInformationMessage).toHaveBeenCalledTimes(2))
+    const [said, ...buttons] = vscode.window.showInformationMessage.mock.calls[1] ?? []
+    expect(said).toContain(file)
+    expect(said).toContain("Restart VS Code")
+    expect(buttons).toEqual([])
+    const text = readFileSync(file, "utf8")
+    expect(parse(text)).toEqual({
+      "enable-crash-reporter": true,
+      "enable-proposed-api": ["spin-stack.spinbox-remote"],
+    })
+    expect(text.startsWith("// mine\n")).toBe(true)
+    expect(vscode.window.showErrorMessage).not.toHaveBeenCalled()
+  })
+
+  it("where argv.json cannot be edited, says why and opens it for the person", async () => {
+    const broken = '{ "enable-crash-reporter": '
+    const file = argvJson(broken)
+    installResolver({ refused: true })
+    installRemoteSSH()
+    vscode.window.showInformationMessage.mockResolvedValueOnce(ADD_TO_ARGV)
+    vscode.window.showErrorMessage.mockResolvedValueOnce(OPEN_ARGV)
+    await openThrough(memento())
+    await vi.waitFor(() =>
+      expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+        "workbench.action.configureRuntimeArguments",
+      ),
+    )
+    const [said, ...buttons] = vscode.window.showErrorMessage.mock.calls[0] ?? []
+    expect(ENABLE_PROPOSED_API).toBe('"enable-proposed-api": ["spin-stack.spinbox-remote"]')
+    expect(said).toContain(ENABLE_PROPOSED_API)
+    expect(buttons).toEqual([OPEN_ARGV])
+    expect(readFileSync(file, "utf8")).toBe(broken)
   })
 
   it("says how to install the resolver when it is missing", async () => {
@@ -138,7 +203,7 @@ describe("openThrough", () => {
     expect(state.values.get(TOLD_KEY)).toBe("disabled")
   })
 
-  it("opens argv.json when the person asks", async () => {
+  it("missing: opens argv.json when the person asks", async () => {
     installRemoteSSH()
     vscode.window.showInformationMessage.mockImplementation(async (_m, ...items) => items[0])
     await openThrough(memento())

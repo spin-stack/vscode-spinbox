@@ -140,10 +140,10 @@ const lists = () => invocations().filter((a) => a[0] === "workspace" && a[1] ===
 
 // Registers the view as activation does, visible or not, and when visible waits for the listing
 // that showing it runs.
-async function register(visible = true): Promise<WorkspacesTree> {
+async function register(visible = true, binary = FAKE_SPIN): Promise<WorkspacesTree> {
   vs.view = { visible, message: undefined, visibility: undefined }
   const context = { subscriptions: [] as unknown[] }
-  const cli = new ProcessSpinCli({ binary: () => Promise.resolve(FAKE_SPIN), log: () => {} })
+  const cli = new ProcessSpinCli({ binary: () => Promise.resolve(binary), log: () => {} })
   const tree = registerViews(context as never, cli)
   if (visible) {
     await new Promise<void>((r) => tree.onDidChangeTreeData(() => r()))
@@ -292,6 +292,12 @@ describe("spinbox.workspaces", () => {
     expect(tree.getChildren()).toEqual(["ws-1"])
   })
 
+  it("no spin to run: the view says why, as the notification does, not an unexpected error", async () => {
+    await register(true, "/nowhere/spin")
+    expect(vs.view.message).toMatch(/^Cannot run spin at \/nowhere\/spin: /)
+    expect(vs.showErrorMessage).toHaveBeenCalledWith(vs.view.message, BUTTON.settings)
+  })
+
   it("a failed listing is shown once, stays on the view until one succeeds", async () => {
     vi.stubEnv("FAKE_SPIN_ERROR", "unreachable")
     const tree = await register()
@@ -318,7 +324,7 @@ describe("spinbox.workspaces", () => {
     await register()
     await vi.waitFor(() => expect(vs.showErrorMessage).toHaveBeenCalledTimes(1))
     expect(vs.showErrorMessage).toHaveBeenCalledWith(
-      `${TEXT.cli_outdated} The update did not take.`,
+      "This spin CLI is not the release your installation runs (v20261105.01). Spinbox installed v20261105.01, and the installation still refuses the CLI.",
       BUTTON.details,
     )
     expect(invocations().filter((a) => a[0] === "update")).toHaveLength(1)

@@ -56,7 +56,7 @@ function open(name, workspace, { enrolled = true, until }) {
     until,
     waitMs: WAIT_MS,
     folder: `vscode-remote://spin+${workspace}/workspace`,
-    settings: (wrapper) => ({ "spinbox.cliPath": wrapper, "remote.spin.cliPath": wrapper }),
+    settings: (wrapper) => ({ "spinbox.cliPath": wrapper }),
     homeFiles: {
       ".vscode/argv.json": JSON.stringify({ "enable-proposed-api": [RESOLVER] }),
     },

@@ -63,7 +63,7 @@ export async function prepareConnection(
           traceparent,
           onConfirmingKey: (c) => report(confirmingKeyMessage(c)),
           onPreparing: (p) =>
-            report(`Preparing VS Code ${p.vscode_version} for this installation (once): ${p.step}`),
+            report(`Preparing VS Code ${p.vscodeVersion} for this installation (once): ${p.step}`),
         })
         return true
       } catch (err) {

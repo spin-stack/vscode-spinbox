@@ -16,16 +16,16 @@ const HOST = "spin.my-ws"
 const T0 = Date.parse("2026-11-12T22:00:00Z")
 const at = (ms: number) => new Date(T0 + ms).toISOString()
 
-// A status file as spin#1180 writes it, version 1: shared, workspace_id and error left out when
-// they have no value.
+// A status file as spin writes it since spin#1605, version 2: shared, workspaceId and error left
+// out when they have no value.
 function status(phase: ProxyStatus["phase"], o: Partial<ProxyStatus> = {}): ProxyStatus {
   return {
-    version: 1,
+    version: 2,
     host: HOST,
-    ssh_pid: 4242,
+    sshPid: 4242,
     phase,
-    started_at: at(0),
-    updated_at: at(1),
+    startedAt: at(0),
+    updatedAt: at(1),
     ...o,
   }
 }
@@ -46,14 +46,14 @@ function fixture(...statuses: (ProxyStatus | undefined)[]): ProxyStatusSource {
 describe("readProxyStatus", () => {
   it("reads a refusal with the CLI's error envelope", () => {
     const body = JSON.stringify({
-      version: 1,
+      version: 2,
       host: HOST,
-      ssh_pid: 4242,
+      sshPid: 4242,
       phase: "refused",
-      workspace_id: "ws-1",
+      workspaceId: "ws-1",
       error: KEY_NOT_ENROLLED,
-      started_at: "2026-11-12T22:00:00.123456789Z",
-      updated_at: "2026-11-12T22:00:01.5Z",
+      startedAt: "2026-11-12T22:00:00.123456789Z",
+      updatedAt: "2026-11-12T22:00:01.5Z",
     })
     expect(readProxyStatus(body)?.error).toEqual(KEY_NOT_ENROLLED)
   })
@@ -65,12 +65,23 @@ describe("readProxyStatus", () => {
   })
 
   it.each([
-    ["another version", { ...status("connected"), version: 2 }],
+    // What a spin before spin#1605 left in the directory.
+    [
+      "version 1",
+      {
+        version: 1,
+        host: HOST,
+        ssh_pid: 4242,
+        phase: "connected",
+        started_at: at(0),
+        updated_at: at(1),
+      },
+    ],
     ["no version", { ...status("connected"), version: undefined }],
     ["an unknown phase", { ...status("connected"), phase: "maybe" }],
     ["no host", { ...status("connected"), host: undefined }],
-    ["no pid", { ...status("connected"), ssh_pid: "4242" }],
-    ["a time that is no time", { ...status("connected"), updated_at: "soon" }],
+    ["no pid", { ...status("connected"), sshPid: "4242" }],
+    ["a time that is no time", { ...status("connected"), updatedAt: "soon" }],
     ["an error that is no envelope", { ...status("refused"), error: { code: "x" } }],
   ])("is nothing for %s", (_what, v) => {
     expect(readProxyStatus(JSON.stringify(v))).toBeUndefined()
@@ -93,21 +104,21 @@ describe("fileProxyStatus", () => {
   it("reads the window's host's connection, last updated, begun since the window began", async () => {
     const d = dir({
       "100.json": status("failed", {
-        ssh_pid: 100,
-        started_at: at(-60_000),
-        updated_at: at(-59_000),
+        sshPid: 100,
+        startedAt: at(-60_000),
+        updatedAt: at(-59_000),
       }),
-      "200.json": status("connected", { ssh_pid: 200, host: "spin.other", updated_at: at(9_000) }),
-      "300.json": status("resolving", { ssh_pid: 300, updated_at: at(1_000) }),
-      "400.json": status("connecting", { ssh_pid: 400, updated_at: at(2_000) }),
-      "500.json": { ...status("connected", { ssh_pid: 500, updated_at: at(8_000) }), version: 2 },
+      "200.json": status("connected", { sshPid: 200, host: "spin.other", updatedAt: at(9_000) }),
+      "300.json": status("resolving", { sshPid: 300, updatedAt: at(1_000) }),
+      "400.json": status("connecting", { sshPid: 400, updatedAt: at(2_000) }),
+      "500.json": { ...status("connected", { sshPid: 500, updatedAt: at(8_000) }), version: 3 },
       "notes.txt": "not a status",
     })
-    expect((await fileProxyStatus(d, HOST, T0).read())?.ssh_pid).toBe(400)
+    expect((await fileProxyStatus(d, HOST, T0).read())?.sshPid).toBe(400)
   })
 
   it("is nothing before any connection of the host is written", async () => {
-    const d = dir({ "100.json": status("failed", { started_at: at(-1) }) })
+    const d = dir({ "100.json": status("failed", { startedAt: at(-1) }) })
     expect(await fileProxyStatus(d, HOST, T0).read()).toBeUndefined()
   })
 

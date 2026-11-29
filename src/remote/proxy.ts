@@ -7,7 +7,7 @@ import { type ErrorEnvelope, isErrorEnvelope } from "../cli/contract"
 // atomically. Spinbox reads it, says each phase, and shows a refusal with what resolves it, where
 // Remote-SSH would show only that ssh exited.
 
-export const STATUS_VERSION = 1
+export const STATUS_VERSION = 2
 
 export type ProxyPhase = "resolving" | "connecting" | "connected" | "refused" | "failed"
 
@@ -20,21 +20,21 @@ export interface ProxyError {
   action: string
   message: string
   release?: string
-  workspace_id?: string
+  workspaceId?: string
   url?: string
 }
 
 export interface ProxyStatus {
   version: typeof STATUS_VERSION
   host: string
-  ssh_pid: number
+  sshPid: number
   phase: ProxyPhase
   // ssh reuses an open connection, and no proxy runs.
   shared?: boolean
-  workspace_id?: string
+  workspaceId?: string
   error?: ProxyError
-  started_at: string
-  updated_at: string
+  startedAt: string
+  updatedAt: string
 }
 
 export interface ProxyStatusSource {
@@ -58,10 +58,10 @@ export function readProxyStatus(body: string): ProxyStatus | undefined {
   if (
     s.version !== STATUS_VERSION ||
     typeof s.host !== "string" ||
-    typeof s.ssh_pid !== "number" ||
+    typeof s.sshPid !== "number" ||
     !PHASES.includes(s.phase as ProxyPhase) ||
-    !isTime(s.started_at) ||
-    !isTime(s.updated_at) ||
+    !isTime(s.startedAt) ||
+    !isTime(s.updatedAt) ||
     (s.error !== undefined && !isProxyError(s.error))
   ) {
     return undefined
@@ -99,8 +99,8 @@ export function fileProxyStatus(dir: string, host: string, since: number): Proxy
         if (
           s !== undefined &&
           s.host === host &&
-          Date.parse(s.started_at) >= since &&
-          (newest === undefined || Date.parse(s.updated_at) > Date.parse(newest.updated_at))
+          Date.parse(s.startedAt) >= since &&
+          (newest === undefined || Date.parse(s.updatedAt) > Date.parse(newest.updatedAt))
         ) {
           newest = s
         }

@@ -27,7 +27,7 @@ describe("documents", () => {
 
 describe("JsonDocuments", () => {
   it("hands out each document once its last bracket arrives, however the text is cut", () => {
-    const text = line({ verification_url: "u", user_code: "c" }) + indented({ profile: "p" })
+    const text = line({ verificationUrl: "u", userCode: "c" }) + indented({ profile: "p" })
     for (let size = 1; size <= text.length; size++) {
       const d = new JsonDocuments()
       const seen: unknown[][] = []
@@ -35,7 +35,7 @@ describe("JsonDocuments", () => {
         seen.push(d.push(text.slice(i, i + size)))
       }
       expect(seen.flat().concat(d.end())).toEqual([
-        { verification_url: "u", user_code: "c" },
+        { verificationUrl: "u", userCode: "c" },
         { profile: "p" },
       ])
       // The first document is out by the chunk that holds its closing bracket, before the second.

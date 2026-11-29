@@ -67,7 +67,7 @@ describe("ProcessSpinCli answers", () => {
     const logFile = join(tmp(), "argv")
     vi.stubEnv("FAKE_SPIN_LOG", logFile)
     const { cli: c } = cli()
-    await expect(c.version()).resolves.toMatchObject({ signed_in: true, profile: "default" })
+    await expect(c.version()).resolves.toMatchObject({ signedIn: true, profile: "default" })
     await expect(c.listWorkspaces()).resolves.toEqual([expect.objectContaining({ id: "ws-1" })])
     const commit = "a".repeat(40)
     await expect(
@@ -115,7 +115,7 @@ describe("ProcessSpinCli answers", () => {
   it("hands login's first line over before the login completes", async () => {
     vi.stubEnv("FAKE_SPIN_LOGIN_DELAY_MS", "300")
     const seen: string[] = []
-    const done = await cli().cli.login((start) => seen.push(`start ${start.user_code}`), {
+    const done = await cli().cli.login((start) => seen.push(`start ${start.userCode}`), {
       endpoint: "https://app.spinbox.test",
     })
     seen.push(`done ${done.user.email}`)
@@ -136,7 +136,7 @@ describe("ProcessSpinCli failures", () => {
       expect(e.code).toBe(code)
       expect(e.envelope.error.action).toBe(ACTION_OF[code])
       expect(e.message).toBe(`fake ${code}`)
-      expect(e.exitCode).toBe(1)
+      expect(e.exitCode).toBeGreaterThan(0)
     }
   })
 
@@ -229,7 +229,7 @@ describe("ProcessSpinCli kills a hung spin", () => {
     const binary = join(tmp(), "spin")
     writeFileSync(
       binary,
-      `#!/bin/sh\nsleep 20 &\necho '{"cli":"v20261105.01","profile":"default","endpoint":"e","signed_in":true}'\n`,
+      `#!/bin/sh\nsleep 20 &\necho '{"cli":"v20261105.01","profile":"default","endpoint":"e","signedIn":true}'\n`,
     )
     chmodSync(binary, 0o755)
     const started = Date.now()
@@ -243,7 +243,7 @@ describe("ProcessSpinCli kills a hung spin", () => {
   // heard as it comes. The steps are not the answer: the result after them is.
   it("not while a server is being prepared and says so", async () => {
     const step = (s: string) => ({
-      preparing: { vscode_version: "1.120.0", vscode_commit: "a".repeat(40), step: s },
+      preparing: { vscodeVersion: "1.120.0", vscodeCommit: "a".repeat(40), step: s },
     })
     scenario({
       code: {
@@ -252,9 +252,9 @@ describe("ProcessSpinCli kills a hung spin", () => {
           step("downloading"),
           step("building"),
           {
-            workspace_id: "ws-1",
+            workspaceId: "ws-1",
             host: "spin.my-ws",
-            folder_uri: "vscode-remote://x",
+            folderUri: "vscode-remote://x",
             server: "carried",
           },
         ],
@@ -281,11 +281,11 @@ describe("ProcessSpinCli kills a hung spin", () => {
       code: {
         lineDelayMs: 1000,
         stdout: [
-          { confirming_key: confirming },
+          { confirmingKey: confirming },
           {
-            workspace_id: "ws-1",
+            workspaceId: "ws-1",
             host: "spin.my-ws",
-            folder_uri: "vscode-remote://x",
+            folderUri: "vscode-remote://x",
             server: "carried",
           },
         ],

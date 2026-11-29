@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// A fake spin CLI that answers as the contract in spin-stack/spin#833 says the real one does, so
+// A fake spin CLI that answers as the contract in spin-stack/spin#833 and #1605 says the real one does, so
 // the extension is tested against every answer and every error code without an installation.
 //
 // What it answers, per command (version, login, workspace list, code, or any other):
 //
-//   FAKE_SPIN_ERROR=<code>      every command fails with that code's envelope, exit 1
+//   FAKE_SPIN_ERROR=<code>      every command fails with that code's envelope and exit status
 //   FAKE_SPIN_SCENARIO=<file>   a JSON object keyed by command ("version", "workspace list", ...,
 //                               "*" for any): {"stdout": [<object>, ...], "stderr": "<text>",
 //                               "exit": <n>, "delayMs": <n>, "lineDelayMs": <n between lines>}
 //                               or {"error": "<code>", "message",
-//                               "action", "release", "workspace_id", "url", "delayMs"}. A command it does not name gets the default answer.
+//                               "action", "release", "workspaceId", "url", "delayMs"}. A command it does not name gets the default answer.
 //   FAKE_SPIN_LOGIN_DELAY_MS    how long login waits between its two lines (default 0)
 //   FAKE_SPIN_LOG=<file>        every invocation's arguments appended as one JSON line
 //
@@ -23,17 +23,28 @@
 
 const fs = require("node:fs")
 
-const ACTION_OF = {
-  cli_outdated: "update",
-  not_signed_in: "login",
-  workspace_stopped: "start",
-  workspace_failed: "open_dashboard",
-  key_not_enrolled: "add_key",
-  no_capacity: "retry",
-  unreachable: "retry",
-  no_extension_release: "details",
-  no_vscode_server: "details",
-  internal: "details",
+// Each code's action and the status spin exits with for it, as failureKinds in spin's
+// cmd/cli/cmd/exitcodes.go pairs them (`spin help exit-codes`).
+const KIND_OF = {
+  cli_outdated: ["update", 1],
+  not_signed_in: ["login", 77],
+  workspace_stopped: ["start", 1],
+  workspace_failed: ["open_dashboard", 1],
+  key_not_enrolled: ["add_key", 77],
+  no_capacity: ["retry", 75],
+  unreachable: ["retry", 69],
+  no_extension_release: ["details", 1],
+  no_vscode_server: ["details", 1],
+  usage: ["help", 64],
+  invalid: ["details", 65],
+  not_found: ["details", 66],
+  already_exists: ["details", 65],
+  permission_denied: ["details", 77],
+  not_confirmed: ["confirm", 77],
+  refused: ["details", 1],
+  unavailable: ["retry", 75],
+  timed_out: ["retry", 75],
+  internal: ["details", 1],
 }
 
 const USER = { id: "u-1", email: "dev@example.com", name: "Dev" }
@@ -93,7 +104,7 @@ const DEFAULTS = {
         cli: "v20261105.01",
         profile: "default",
         endpoint: ENDPOINT,
-        signed_in: true,
+        signedIn: true,
         installation: "v20261105.01",
         user: USER,
       },
@@ -102,9 +113,9 @@ const DEFAULTS = {
   login: {
     stdout: [
       {
-        verification_url: `${ENDPOINT}/device?code=ABCD-EFGH`,
-        user_code: "ABCD-EFGH",
-        expires_in: 600,
+        verificationUrl: `${ENDPOINT}/device?code=ABCD-EFGH`,
+        userCode: "ABCD-EFGH",
+        expiresIn: 600,
       },
       { profile: "default", endpoint: ENDPOINT, user: USER },
     ],
@@ -113,9 +124,9 @@ const DEFAULTS = {
   code: {
     stdout: [
       {
-        workspace_id: "ws-1",
+        workspaceId: "ws-1",
         host: "spin.my-ws",
-        folder_uri: "vscode-remote://ssh-remote+spin.my-ws/root",
+        folderUri: "vscode-remote://ssh-remote+spin.my-ws/root",
         server: "carried",
       },
     ],
@@ -154,12 +165,12 @@ function parse(argv) {
 }
 
 function envelope(code, extra) {
-  if (!Object.hasOwn(ACTION_OF, code)) {
+  if (!Object.hasOwn(KIND_OF, code)) {
     throw new Error(`fake spin: unknown error code ${code}`)
   }
   // A scenario may set any envelope field, the action among them to answer one that is wrong.
   const fields = {}
-  for (const k of ["message", "action", "release", "workspace_id", "url"]) {
+  for (const k of ["message", "action", "release", "workspaceId", "url"]) {
     if (extra && k in extra) {
       fields[k] = extra[k]
     }
@@ -170,14 +181,14 @@ function envelope(code, extra) {
         error: {
           code,
           message: `fake ${code}`,
-          action: ACTION_OF[code],
+          action: KIND_OF[code][0],
           ...(code === "cli_outdated" ? { release: "v20261105.01" } : {}),
           ...(code === "key_not_enrolled" ? { url: `${ENDPOINT}/settings/keys` } : {}),
           ...fields,
         },
       },
     ],
-    exit: 1,
+    exit: KIND_OF[code][1],
   }
 }
 

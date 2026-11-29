@@ -1,10 +1,11 @@
 // Command errcodes holds the extension's error codes to the spin CLI's: every code, and the action
-// it pairs with, in errorActions of spin's cmd/cli/cmd/errcode.go is ACTION_OF in
+// it pairs with, in failureKinds of spin's cmd/cli/cmd package is ACTION_OF in
 // src/cli/contract.ts, and nothing else is. A code spin adds or drops is a failure here, not an
-// envelope the extension quietly reads as internal (task contract:spin reads spin's file at the
-// release versions.yaml pins):
+// envelope the extension quietly reads as internal (task contract:spin reads spin's package at the
+// release versions.yaml pins). The whole package is read, not a file: the codes and the table that
+// pairs them live in files of their own, and have moved between them before.
 //
-//	go run ./hack/errcodes -spin errcode.go -contract src/cli/contract.ts
+//	go run ./hack/errcodes -spin <spin>/cmd/cli/cmd -contract src/cli/contract.ts
 package main
 
 import (
@@ -15,6 +16,7 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -22,18 +24,18 @@ import (
 )
 
 func main() {
-	spinPath := flag.String("spin", "", "spin's cmd/cli/cmd/errcode.go")
+	spinDir := flag.String("spin", "", "spin's cmd/cli/cmd package directory")
 	contractPath := flag.String("contract", "src/cli/contract.ts", "the extension's contract")
 	flag.Parse()
-	if err := check(*spinPath, *contractPath); err != nil {
+	if err := check(*spinDir, *contractPath); err != nil {
 		fmt.Fprintln(os.Stderr, "errcodes:", err)
 		os.Exit(1)
 	}
 	fmt.Println("errcodes: the contract's codes are spin's")
 }
 
-func check(spinPath, contractPath string) error {
-	spinSrc, err := os.ReadFile(spinPath)
+func check(spinDir, contractPath string) error {
+	spinSrc, err := packageSources(spinDir)
 	if err != nil {
 		return err
 	}
@@ -43,7 +45,7 @@ func check(spinPath, contractPath string) error {
 	}
 	spin, err := spinActions(spinSrc)
 	if err != nil {
-		return fmt.Errorf("%s: %w", spinPath, err)
+		return fmt.Errorf("%s: %w", spinDir, err)
 	}
 	contract, err := contractActions(string(contractSrc))
 	if err != nil {
@@ -55,61 +57,87 @@ func check(spinPath, contractPath string) error {
 	return nil
 }
 
-// spinActions reads errorActions: each key a constant of type errorCode, each value its action.
-func spinActions(src []byte) (map[string]string, error) {
-	f, err := parser.ParseFile(token.NewFileSet(), "errcode.go", src, 0)
+// packageSources reads each Go file of dir that is not a test, by name.
+func packageSources(dir string) (map[string][]byte, error) {
+	names, err := filepath.Glob(filepath.Join(dir, "*.go"))
 	if err != nil {
 		return nil, err
 	}
-	codes := map[string]string{}
-	var table *ast.CompositeLit
-	for _, decl := range f.Decls {
-		gen, ok := decl.(*ast.GenDecl)
-		if !ok {
+	srcs := map[string][]byte{}
+	for _, name := range names {
+		if strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		for _, spec := range gen.Specs {
-			vs, ok := spec.(*ast.ValueSpec)
+		src, err := os.ReadFile(name)
+		if err != nil {
+			return nil, err
+		}
+		srcs[filepath.Base(name)] = src
+	}
+	if len(srcs) == 0 {
+		return nil, fmt.Errorf("%s holds no Go file", dir)
+	}
+	return srcs, nil
+}
+
+// spinActions reads failureKinds: each row a constant of type errorCode, its action, and the status
+// spin exits with, which the extension does not read. The constants may be in any file.
+func spinActions(srcs map[string][]byte) (map[string]string, error) {
+	codes := map[string]string{}
+	var table *ast.CompositeLit
+	for name, src := range srcs {
+		f, err := parser.ParseFile(token.NewFileSet(), name, src, 0)
+		if err != nil {
+			return nil, err
+		}
+		for _, decl := range f.Decls {
+			gen, ok := decl.(*ast.GenDecl)
 			if !ok {
 				continue
 			}
-			for i, name := range vs.Names {
-				if i >= len(vs.Values) {
+			for _, spec := range gen.Specs {
+				vs, ok := spec.(*ast.ValueSpec)
+				if !ok {
 					continue
 				}
-				switch gen.Tok {
-				case token.CONST:
-					if s, ok := stringLit(vs.Values[i]); ok {
-						codes[name.Name] = s
+				for i, name := range vs.Names {
+					if i >= len(vs.Values) {
+						continue
 					}
-				case token.VAR:
-					if lit, ok := vs.Values[i].(*ast.CompositeLit); ok && name.Name == "errorActions" {
-						table = lit
+					switch gen.Tok {
+					case token.CONST:
+						if s, ok := stringLit(vs.Values[i]); ok {
+							codes[name.Name] = s
+						}
+					case token.VAR:
+						if lit, ok := vs.Values[i].(*ast.CompositeLit); ok && name.Name == "failureKinds" {
+							table = lit
+						}
 					}
 				}
 			}
 		}
 	}
 	if table == nil {
-		return nil, errors.New("no errorActions")
+		return nil, errors.New("no failureKinds")
 	}
 	actions := map[string]string{}
 	for _, elt := range table.Elts {
-		kv, ok := elt.(*ast.KeyValueExpr)
-		if !ok {
-			return nil, errors.New("errorActions holds an entry that is no key and value")
+		row, ok := elt.(*ast.CompositeLit)
+		if !ok || len(row.Elts) < 2 {
+			return nil, errors.New("failureKinds holds a row that is no {code, action, status}")
 		}
-		key, ok := kv.Key.(*ast.Ident)
+		key, ok := row.Elts[0].(*ast.Ident)
 		if !ok {
-			return nil, errors.New("errorActions has a key that is no constant")
+			return nil, errors.New("failureKinds has a code that is no constant")
 		}
 		code, ok := codes[key.Name]
 		if !ok {
-			return nil, fmt.Errorf("errorActions names %s, which is no string constant", key.Name)
+			return nil, fmt.Errorf("failureKinds names %s, which is no string constant", key.Name)
 		}
-		action, ok := stringLit(kv.Value)
+		action, ok := stringLit(row.Elts[1])
 		if !ok {
-			return nil, fmt.Errorf("errorActions pairs %s with no string", code)
+			return nil, fmt.Errorf("failureKinds pairs %s with no string", code)
 		}
 		actions[code] = action
 	}

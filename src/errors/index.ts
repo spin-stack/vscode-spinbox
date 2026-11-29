@@ -171,13 +171,22 @@ async function show(error: unknown, retry: Retry | undefined, updated: boolean):
       return
     case "no_capacity":
     case "unreachable":
+    case "unavailable":
+    case "timed_out":
       return offer(vscode.window.showErrorMessage, TEXT[e.code], BUTTON.retry, retry, () => again())
     case "no_extension_release":
       return internal(e, traceId, TEXT.no_extension_release)
+    // The message is what was refused and what resolves it - an administrator's publish, more room,
+    // a permission - so it is shown whole, with what internal offers beside it.
     case "no_vscode_server":
-      // The message is what was refused and what resolves it - an administrator's publish, or
-      // more room - so it is shown whole, with what internal offers beside it.
-      return internal(e, traceId, TEXT.no_vscode_server)
+    case "usage":
+    case "invalid":
+    case "not_found":
+    case "already_exists":
+    case "permission_denied":
+    case "not_confirmed":
+    case "refused":
+      return internal(e, traceId, TEXT[e.code])
     case "internal":
       return internal(e, traceId)
   }
@@ -196,6 +205,15 @@ export const TEXT = {
   unreachable: "Spinbox cannot reach the installation. Check your connection and try again.",
   no_extension_release: "No release of the Spinbox extension carries this spin CLI's release.",
   no_vscode_server: "This workspace has no server for your VS Code, and no room to download one.",
+  usage: "Spinbox ran the spin CLI in a way it does not take.",
+  invalid: "The installation did not take what Spinbox asked.",
+  not_found: "The installation does not have what Spinbox asked for.",
+  already_exists: "That name is taken.",
+  permission_denied: "You are not allowed to do that.",
+  not_confirmed: "spin asked for a confirmation Spinbox cannot give.",
+  refused: "The installation refused.",
+  unavailable: "Part of the installation is away right now. Try again in a moment.",
+  timed_out: "The installation took too long. Try again in a moment.",
   internal: "Spinbox hit an unexpected error.",
 } as const satisfies Record<ErrorCode, string>
 

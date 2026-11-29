@@ -79,16 +79,16 @@ async function open(
             onConfirmingKey: (c) => report(confirmingKeyMessage(c)),
             onPreparing: (p) =>
               report(
-                `Preparing VS Code ${p.vscode_version} for this installation (once): ${p.step}`,
+                `Preparing VS Code ${p.vscodeVersion} for this installation (once): ${p.step}`,
               ),
           })
           // The resolver never downloads a server: it refuses, and says what to do, itself.
-          if (r.not_given !== undefined && !deps.spin) {
+          if (r.notGiven !== undefined && !deps.spin) {
             deps.ui.showWarning(
-              `VS Code downloads its own server into ${target.workspace} (about 220 MB): the installation could not prepare it. ${r.not_given}`,
+              `VS Code downloads its own server into ${target.workspace} (about 220 MB): the installation could not prepare it. ${r.notGiven}`,
             )
           }
-          return r.folder_uri
+          return r.folderUri
         } catch (err) {
           if (signal.aborted) {
             return undefined

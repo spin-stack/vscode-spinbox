@@ -229,7 +229,7 @@ describe("Resume and Reconnect", () => {
     vi.stubEnv("FAKE_SPIN_SCENARIO", join(dir, "slow.json"))
     writeFileSync(
       join(dir, "slow.json"),
-      JSON.stringify({ code: { stdout: [{ folder_uri: "x" }], delayMs: 10_000 } }),
+      JSON.stringify({ code: { stdout: [{ folderUri: "x" }], delayMs: 10_000 } }),
     )
     vs.withProgress.mockImplementation(progress(true))
     const started = Date.now()

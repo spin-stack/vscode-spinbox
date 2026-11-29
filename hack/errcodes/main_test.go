@@ -7,8 +7,14 @@ import (
 	"testing"
 )
 
-// spinSrc is errcode.go as spin writes it: the codes, then errorActions.
-const spinSrc = `package cmd
+// spinSrc is spin's cmd/cli/cmd as it writes the two: the codes in errcode.go, and failureKinds,
+// which pairs each with its action and exit status, in exitcodes.go.
+var spinSrc = map[string][]byte{
+	"errcode.go":   []byte(errcodeSrc),
+	"exitcodes.go": []byte(exitcodesSrc),
+}
+
+const errcodeSrc = `package cmd
 
 type errorCode string
 
@@ -20,13 +26,24 @@ const (
 )
 
 const muxPersist = "10m"
+`
 
-var errorActions = map[errorCode]string{
-	codeNotSignedIn:    "login",
-	codeKeyNotEnrolled: "add_key",
-	codeInternal:       "details",
+const exitcodesSrc = `package cmd
+
+var failureKinds = []failureKind{
+	{codeInternal, "details", exitFailed},
+	{codeNotSignedIn, "login", exitNotAllowed},
+	{codeKeyNotEnrolled, "add_key", exitNotAllowed},
 }
 `
+
+// withExitcodes is spinSrc with exitcodes.go's text replaced, old by new.
+func withExitcodes(old, new string) map[string][]byte {
+	return map[string][]byte{
+		"errcode.go":   []byte(errcodeSrc),
+		"exitcodes.go": []byte(strings.Replace(exitcodesSrc, old, new, 1)),
+	}
+}
 
 const contractSrc = `export type Action = "login" | "add_key" | "details"
 
@@ -38,7 +55,7 @@ export const ACTION_OF = {
 `
 
 func TestSpinActions(t *testing.T) {
-	got, err := spinActions([]byte(spinSrc))
+	got, err := spinActions(spinSrc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +119,7 @@ func TestDiff(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			spin, err := spinActions([]byte(spinSrc))
+			spin, err := spinActions(spinSrc)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -119,26 +136,57 @@ func TestDiff(t *testing.T) {
 }
 
 func TestRefused(t *testing.T) {
-	for _, tc := range []struct{ name, spin, contract, want string }{
-		{"no table in spin", "package cmd\n", contractSrc, "no errorActions"},
-		{"a key that is no constant", strings.Replace(spinSrc, "codeInternal:       \"details\"", "\"internal\": \"details\"", 1), contractSrc, "no constant"},
+	for _, tc := range []struct {
+		name     string
+		spin     map[string][]byte
+		contract string
+		want     string
+	}{
+		{"no Go file", map[string][]byte{}, contractSrc, "no Go file"},
+		{"no table in spin", map[string][]byte{"errcode.go": []byte(errcodeSrc)}, contractSrc, "no failureKinds"},
+		{"a code that is no constant", withExitcodes(`{codeInternal, "details"`, `{"internal", "details"`), contractSrc, "no constant"},
+		{"a row that is no row", withExitcodes(`{codeInternal, "details", exitFailed},`, `internalKind,`), contractSrc, "no {code"},
 		{"no table in the contract", spinSrc, "export const X = {}\n", "no ACTION_OF"},
 		{"an entry that is no pair", spinSrc, strings.Replace(contractSrc, `  internal: "details",`, `  ...MORE,`, 1), "no `code"},
 		{"a table that does not end", spinSrc, "export const ACTION_OF = {\n  internal: \"details\",", "does not end"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
-			spin, contract := filepath.Join(dir, "errcode.go"), filepath.Join(dir, "contract.ts")
-			if err := os.WriteFile(spin, []byte(tc.spin), 0o600); err != nil {
-				t.Fatal(err)
+			for name, src := range tc.spin {
+				if err := os.WriteFile(filepath.Join(dir, name), src, 0o600); err != nil {
+					t.Fatal(err)
+				}
 			}
+			contract := filepath.Join(t.TempDir(), "contract.ts")
 			if err := os.WriteFile(contract, []byte(tc.contract), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			err := check(spin, contract)
+			err := check(dir, contract)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("got %v, want an error holding %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// A test file of spin's is not its table: a fixture there names codes spin does not write.
+func TestTestFilesAreNotRead(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"errcode.go":        errcodeSrc,
+		"exitcodes.go":      exitcodesSrc,
+		"exitcodes_test.go": "package cmd\n\nvar failureKinds = []failureKind{{codeGone, \"details\", exitFailed}}\n",
+	}
+	for name, src := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	contract := filepath.Join(t.TempDir(), "contract.ts")
+	if err := os.WriteFile(contract, []byte(contractSrc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := check(dir, contract); err != nil {
+		t.Fatal(err)
 	}
 }

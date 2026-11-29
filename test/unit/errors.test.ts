@@ -188,6 +188,18 @@ const CASES: Case[] = [
     again: true,
   },
   {
+    code: "unavailable",
+    text: TEXT.unavailable,
+    button: BUTTON.retry,
+    did: (retry) => expect(retry).toHaveBeenCalledWith(undefined),
+  },
+  {
+    code: "timed_out",
+    text: TEXT.timed_out,
+    button: BUTTON.retry,
+    did: (retry) => expect(retry).toHaveBeenCalledWith(undefined),
+  },
+  {
     code: "no_extension_release",
     text: `${TEXT.no_extension_release} no_extension_release msg`,
     button: BUTTON.details,
@@ -201,6 +213,49 @@ const CASES: Case[] = [
     button: BUTTON.details,
     did: () => expect(output.show).toHaveBeenCalled(),
     again: false,
+  },
+  // What was refused is the CLI's message, shown whole, with what internal offers.
+  {
+    code: "usage",
+    text: `${TEXT.usage} usage msg`,
+    button: BUTTON.details,
+    did: () => expect(output.show).toHaveBeenCalled(),
+  },
+  {
+    code: "invalid",
+    text: `${TEXT.invalid} invalid msg`,
+    button: BUTTON.details,
+    did: () => expect(output.show).toHaveBeenCalled(),
+  },
+  {
+    code: "not_found",
+    text: `${TEXT.not_found} not_found msg`,
+    button: BUTTON.details,
+    did: () => expect(output.show).toHaveBeenCalled(),
+  },
+  {
+    code: "already_exists",
+    text: `${TEXT.already_exists} already_exists msg`,
+    button: BUTTON.details,
+    did: () => expect(output.show).toHaveBeenCalled(),
+  },
+  {
+    code: "permission_denied",
+    text: `${TEXT.permission_denied} permission_denied msg`,
+    button: BUTTON.details,
+    did: () => expect(output.show).toHaveBeenCalled(),
+  },
+  {
+    code: "not_confirmed",
+    text: `${TEXT.not_confirmed} not_confirmed msg`,
+    button: BUTTON.details,
+    did: () => expect(output.show).toHaveBeenCalled(),
+  },
+  {
+    code: "refused",
+    text: `${TEXT.refused} refused msg`,
+    button: BUTTON.details,
+    did: () => expect(output.show).toHaveBeenCalled(),
   },
   {
     code: "internal",

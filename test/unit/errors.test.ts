@@ -192,12 +192,14 @@ const CASES: Case[] = [
     text: TEXT.unavailable,
     button: BUTTON.retry,
     did: (retry) => expect(retry).toHaveBeenCalledWith(undefined),
+    again: true,
   },
   {
     code: "timed_out",
     text: TEXT.timed_out,
     button: BUTTON.retry,
     did: (retry) => expect(retry).toHaveBeenCalledWith(undefined),
+    again: true,
   },
   {
     code: "no_extension_release",
@@ -220,42 +222,49 @@ const CASES: Case[] = [
     text: `${TEXT.usage} usage msg`,
     button: BUTTON.details,
     did: () => expect(output.show).toHaveBeenCalled(),
+    again: false,
   },
   {
     code: "invalid",
     text: `${TEXT.invalid} invalid msg`,
     button: BUTTON.details,
     did: () => expect(output.show).toHaveBeenCalled(),
+    again: false,
   },
   {
     code: "not_found",
     text: `${TEXT.not_found} not_found msg`,
     button: BUTTON.details,
     did: () => expect(output.show).toHaveBeenCalled(),
+    again: false,
   },
   {
     code: "already_exists",
     text: `${TEXT.already_exists} already_exists msg`,
     button: BUTTON.details,
     did: () => expect(output.show).toHaveBeenCalled(),
+    again: false,
   },
   {
     code: "permission_denied",
     text: `${TEXT.permission_denied} permission_denied msg`,
     button: BUTTON.details,
     did: () => expect(output.show).toHaveBeenCalled(),
+    again: false,
   },
   {
     code: "not_confirmed",
     text: `${TEXT.not_confirmed} not_confirmed msg`,
     button: BUTTON.details,
     did: () => expect(output.show).toHaveBeenCalled(),
+    again: false,
   },
   {
     code: "refused",
     text: `${TEXT.refused} refused msg`,
     button: BUTTON.details,
     did: () => expect(output.show).toHaveBeenCalled(),
+    again: false,
   },
   {
     code: "internal",
@@ -547,7 +556,7 @@ describe("showEnvelope", () => {
   it("an envelope of a code the contract does not have is internal, with its message", async () => {
     click(BUTTON.retry)
     const answer = await showEnvelope({
-      error: { code: "refused", action: "retry", message: "The installation said no." },
+      error: { code: "quota_exceeded", action: "retry", message: "The installation said no." },
     })
     expect(answer).toBe(false)
     expect(shown()).toEqual({

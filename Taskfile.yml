@@ -150,7 +150,7 @@ tasks:
     desc: >-
       The tag's GitHub release, with every VSIX package:all made, spin-release.txt (the one spin
       release they all carry), SHA256SUMS of those files, and SHA256SUMS.sigstore.json - cosign's
-      keyless signature of SHA256SUMS as this workflow at the tag, verified before anything is
+      keyless ECDSA P-384 signature of SHA256SUMS as this workflow at the tag, verified before anything is
       uploaded. `spin vscode install` finds the release by spin-release.txt and holds the VSIX to
       both. A pre-release when the tag holds -pre. A release the tag already has gets these files
       again, over the ones it had: a run is run again whole. Needs GH_TOKEN and the job's OIDC token.
@@ -164,7 +164,9 @@ tasks:
       PRE: '{{if .PRE_RELEASE}}true{{else}}false{{end}}'
     cmds:
       - go run ./hack/ghrelease -spin build/spin -vsix . -out {{.OUT}} -notes {{.NOTES}} -tag {{.TAG}} -identity {{.IDENTITY}}
-      - '{{.COSIGN}} sign-blob --yes --bundle {{.OUT}}/SHA256SUMS.sigstore.json {{.OUT}}/SHA256SUMS'
+      # P-384, not cosign's default P-256: spin-stack signs with no P-256 key (spin-stack/spin#2318),
+      # and spin's internal/vsix checks it with go-tools' sigcheck, which takes P-384 alone.
+      - '{{.COSIGN}} sign-blob --yes --signing-algorithm=ecdsa-sha2-384-nistp384 --bundle {{.OUT}}/SHA256SUMS.sigstore.json {{.OUT}}/SHA256SUMS'
       # A signature nothing verifies is a step that can quietly stop working: one that does not
       # check fails here, before anything is published.
       - '{{.COSIGN}} verify-blob --bundle {{.OUT}}/SHA256SUMS.sigstore.json --certificate-identity {{.IDENTITY}} --certificate-oidc-issuer https://token.actions.githubusercontent.com {{.OUT}}/SHA256SUMS'

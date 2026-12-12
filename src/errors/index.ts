@@ -179,6 +179,7 @@ async function show(error: unknown, retry: Retry | undefined, updated: boolean):
     // The message is what was refused and what resolves it - an administrator's publish, more room,
     // a permission - so it is shown whole, with what internal offers beside it.
     case "no_vscode_server":
+    case "project_failed":
     case "usage":
     case "invalid":
     case "not_found":
@@ -199,6 +200,7 @@ export const TEXT = {
   not_signed_in: "You are signed out of Spinbox. Sign in to continue.",
   workspace_stopped: "This workspace is stopped. Start it to open it.",
   workspace_failed: "This workspace failed. Open it in the dashboard to see why.",
+  project_failed: "This workspace runs, but its project could not be checked out.",
   key_not_enrolled:
     "The key this machine connects with is not on your account. Add it, with your passkey, to connect.",
   no_capacity: "No host has room for this workspace right now. Try again in a moment.",

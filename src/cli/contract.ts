@@ -13,6 +13,9 @@ export type ErrorCode =
   | "not_signed_in"
   | "workspace_stopped"
   | "workspace_failed"
+  // The workspace runs, and its project could not be checked out (`spin workspace create`, which
+  // the extension does not run).
+  | "project_failed"
   // The key this machine logs in with is none the installation certifies for the caller: adding
   // it, with their passkey, lets it in.
   | "key_not_enrolled"
@@ -53,6 +56,7 @@ export const ACTION_OF = {
   not_signed_in: "login",
   workspace_stopped: "start",
   workspace_failed: "open_dashboard",
+  project_failed: "details",
   key_not_enrolled: "add_key",
   no_capacity: "retry",
   unreachable: "retry",

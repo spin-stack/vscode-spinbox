@@ -30,6 +30,7 @@ const KIND_OF = {
   not_signed_in: ["login", 77],
   workspace_stopped: ["start", 1],
   workspace_failed: ["open_dashboard", 1],
+  project_failed: ["details", 1],
   key_not_enrolled: ["add_key", 77],
   no_capacity: ["retry", 75],
   unreachable: ["retry", 69],

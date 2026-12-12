@@ -216,6 +216,14 @@ const CASES: Case[] = [
     did: () => expect(output.show).toHaveBeenCalled(),
     again: false,
   },
+  {
+    // What failed in the checkout, and what to do about it, is the CLI's message, shown whole.
+    code: "project_failed",
+    text: `${TEXT.project_failed} project_failed msg`,
+    button: BUTTON.details,
+    did: () => expect(output.show).toHaveBeenCalled(),
+    again: false,
+  },
   // What was refused is the CLI's message, shown whole, with what internal offers.
   {
     code: "usage",

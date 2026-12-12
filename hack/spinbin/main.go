@@ -16,6 +16,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -180,7 +181,7 @@ func check(ctx context.Context, cosign cosign, version, bin, sig, prov string) e
 	if err != nil {
 		return err
 	}
-	args := []string{"verify-blob-attestation", "--type", "slsaprovenance1", "--digest", digest, "--digestAlg", "sha256", "--bundle", prov}
+	args := []string{"verify-blob-attestation", "--type", "slsaprovenance1", "--digest", digest, "--digestAlg", "sha384", "--bundle", prov}
 	if err := cosign(ctx, append(args, who...)...); err != nil {
 		return fmt.Errorf("cosign refused its provenance: %w", err)
 	}
@@ -240,7 +241,8 @@ func sum(path string) (string, error) {
 		return "", err
 	}
 	defer func() { _ = f.Close() }() // read only
-	h := sha256.New()
+	// The SHA-384, the one digest spin's provenance names a file by.
+	h := sha512.New384()
 	if _, err := io.Copy(h, f); err != nil {
 		return "", err
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -102,8 +103,23 @@ func cosignThat(refuse string) cosign {
 		if args[0] == refuse {
 			return errors.New("cosign: none of the expected identities matched")
 		}
+		// spin's provenance names each file by its SHA-384 (spin 5b2249a5d), and cosign refuses a
+		// digest of another algorithm as not the statement's.
+		if args[0] == "verify-blob-attestation" {
+			alg, digest := flagOf(args, "--digestAlg"), flagOf(args, "--digest")
+			if alg != "sha384" || len(digest) != 2*sha512.Size384 {
+				return errors.New("cosign: provided artifact digests does not match digests in statement")
+			}
+		}
 		return nil
 	}
+}
+
+func flagOf(args []string, name string) string {
+	if i := slices.Index(args, name); i >= 0 && i+1 < len(args) {
+		return args[i+1]
+	}
+	return ""
 }
 
 func TestOnlyACheckedCLIOfTheReleaseIsPutUnderItsTarget(t *testing.T) {

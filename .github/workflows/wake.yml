@@ -31,7 +31,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - uses: spin-stack/go-tools@f34d3ebccad9ad8578e9c9485a09bd9d292b8446 # v20261211.02
+      - uses: spin-stack/go-tools@097920f920bcffa8f5b85b4f3a52e6d60ae6072a # v20261212.01
       # A wake is a hint: one lost is caught by ship-it's hourly cron, so it never fails the run.
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         if: always()

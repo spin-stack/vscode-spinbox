@@ -216,9 +216,9 @@
     "package": "vsce package --no-dependencies --out spinbox.vsix"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
-    "@types/node": "22.20.7",
-    "@types/vscode": "1.146.0",
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "22.20.8",
+    "@types/vscode": "1.150.0",
     "@vitest/coverage-v8": "5.1.2",
     "@vscode/test-electron": "3.1.0",
     "@vscode/vsce": "4.1.1",

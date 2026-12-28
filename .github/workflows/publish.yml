@@ -50,7 +50,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: spin-stack/go-tools@097920f920bcffa8f5b85b4f3a52e6d60ae6072a # v20261212.01
+      - uses: spin-stack/go-tools@de82e2c8b44ac66e38f1df6440aa54011a50523a # v20261218.01
       - run: task publish:check
       - run: task install
       - run: task package:all
@@ -59,7 +59,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
       # The tool and the pin spin's release workflow pushes its own package with.
-      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
+      - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
       - run: task publish:ghcr
         env:
           GH_TOKEN: ${{ github.token }}
@@ -91,7 +91,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: spin-stack/go-tools@097920f920bcffa8f5b85b4f3a52e6d60ae6072a # v20261212.01
+      - uses: spin-stack/go-tools@de82e2c8b44ac66e38f1df6440aa54011a50523a # v20261218.01
       - run: task publish:check
       - run: task install
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

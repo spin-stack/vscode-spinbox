@@ -5,8 +5,8 @@
 - name: spin
   kind: git
   source: https://github.com/spin-stack/spin
-  version: v20270101.01
-  pin: 2567c15576b136744644d6d5f6750c952e5a48ab
+  version: v20270101.02
+  pin: 5a3773f0e9d442897bf22a7fc8ad7727aab257bd
   track: github-release
   bump: task spin:bump
   note: >-
